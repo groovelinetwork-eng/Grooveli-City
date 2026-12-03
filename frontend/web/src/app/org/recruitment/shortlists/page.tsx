@@ -1,21 +1,28 @@
 'use client';
 
 import Link from 'next/link';
-import { useDemoStore } from '@/lib/store/store';
-import { useCan } from '@/lib/store/selectors';
-import { useOrgApplications, useOrgJobs } from '@/lib/store/org-hooks';
-import { getService } from '@/lib/services';
+import { useRecruitmentSource } from '@/lib/recruitment-source';
+import { RecruitmentReady } from '@/components/recruitment/recruitment-state';
 import { useAction } from '@/lib/hooks/use-action';
 import { STATUS_TONE } from '@/lib/labels';
 import { OrgGate } from '@/components/shell/org-guard';
 import { Badge, Button, Card, EmptyState, PageHeader } from '@/components/ui/primitives';
 
 function Shortlists() {
-  const jobs = useOrgJobs();
-  const apps = useOrgApplications();
-  const shortlists = useDemoStore((s) => s.shortlists);
-  const canManage = useCan('recruitment.manage');
-  const toggle = useAction((sl: string, app: string) => getService().recruitment.toggleShortlist(sl, app), { success: 'Shortlist updated' });
+  const rec = useRecruitmentSource();
+  return (
+    <RecruitmentReady rec={rec}>
+      <ShortlistCards rec={rec} />
+    </RecruitmentReady>
+  );
+}
+
+function ShortlistCards({ rec }: { rec: ReturnType<typeof useRecruitmentSource> }) {
+  const jobs = rec.jobs;
+  const apps = rec.applications;
+  const shortlists = rec.shortlists;
+  const canManage = rec.can('recruitment.manage');
+  const toggle = useAction((sl: string, app: string) => rec.ops.toggleShortlist(sl, app), { success: 'Shortlist updated' });
   const jobIds = new Set(jobs.map((j) => j.id));
   const mine = shortlists.filter((l) => jobIds.has(l.jobId));
   return (
@@ -42,7 +49,7 @@ function Shortlists() {
                         <span className="row">
                           <Badge tone="primary">{a.fitScore}%</Badge>
                           {canManage ? (
-                            <Button size="sm" variant="ghost" onClick={() => toggle.run(l.id, a.id)} aria-label={`Remove ${a.candidateName}`}>
+                            <Button size="sm" variant="ghost" disabled={toggle.pending} onClick={() => toggle.run(l.id, a.id)} aria-label={`Remove ${a.candidateName}`}>
                               ✕
                             </Button>
                           ) : null}

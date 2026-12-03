@@ -63,6 +63,33 @@ export const HQ_STATIONS: Station[] = [
   { id: 'management', label: 'Management suite', icon: '📈', at: [-6.15, -5.35], size: [1.9, 0.75, 0.85], color: '#7c3aed' },
 ];
 
+export interface StationGroup {
+  id: string;
+  label: string;
+  /** Opens staff tools: shown with a lock. A UX hint only — the web workspace checks access. */
+  restricted?: boolean;
+  stationIds: string[];
+}
+
+/** HQ toolbar grouping: what a visitor, a candidate and a member each look for. */
+export const HQ_STATION_GROUPS: StationGroup[] = [
+  { id: 'visit', label: 'Visit', stationIds: ['reception', 'announcements', 'directory', 'culture'] },
+  { id: 'careers', label: 'Careers', stationIds: ['careers', 'recruitment', 'interview'] },
+  { id: 'workplace', label: 'Workplace', stationIds: ['meeting', 'departments', 'lounge'] },
+  { id: 'members', label: 'Members only', restricted: true, stationIds: ['employees', 'hr', 'records', 'management'] },
+];
+
+/** Stations grouped for the toolbar; rooms without groups get one unlabelled group. Nothing is dropped. */
+export function stationGroupsFor(kind: InteriorKind): { group: StationGroup | null; stations: Station[] }[] {
+  const stations = stationsFor(kind);
+  if (kind !== 'hq') return [{ group: null, stations }];
+  const byId = new Map(stations.map((s) => [s.id, s]));
+  const grouped = HQ_STATION_GROUPS.map((group) => ({ group, stations: group.stationIds.map((id) => byId.get(id)).filter((s): s is Station => !!s) }));
+  const used = new Set(HQ_STATION_GROUPS.flatMap((g) => g.stationIds));
+  const rest = stations.filter((s) => !used.has(s.id));
+  return rest.length ? [...grouped, { group: { id: 'more', label: 'More', stationIds: rest.map((s) => s.id) }, stations: rest }] : grouped;
+}
+
 export function stationsFor(kind: InteriorKind): Station[] {
   return kind === 'apartment' ? APARTMENT_STATIONS : kind === 'ai-center' ? AI_CENTER_STATIONS : HQ_STATIONS;
 }

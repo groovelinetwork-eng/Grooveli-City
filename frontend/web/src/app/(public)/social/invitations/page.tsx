@@ -7,8 +7,14 @@ import { getService } from '@/lib/services';
 import { useAction } from '@/lib/hooks/use-action';
 import { Badge, Button, Card, EmptyState, PageHeader } from '@/components/ui/primitives';
 import { RequireSessionForAction, SocialNav } from '@/components/social/social-components';
+import { config } from '@/lib/config';
+import { ApiInvitationsPage } from '@/components/social/api-social-views';
 
 export default function InvitationsPage() {
+  return config.dataMode === 'api' ? <ApiInvitationsPage /> : <DemoInvitationsPage />;
+}
+
+function DemoInvitationsPage() {
   const invitations = useDemoStore((s) => s.invitations);
   const events = useDemoStore((s) => s.events);
   const allow = useDemoStore((s) => s.privacy.allowInvitations);

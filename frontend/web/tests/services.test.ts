@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEMO_SESSION_COOKIE, ORG_STAFF } from '@grooveli/frontend-domain';
 import { mockService as svc } from '@/lib/services/mock';
 import { useDemoStore, resetDemoData } from '@/lib/store/store';
 import { createInitialState } from '@/lib/store/state';
 import { DEMO_CANDIDATE_ID, candidateApplications, objectiveDone, rolesFor } from '@/lib/store/selectors';
-import { createHttpService, ApiNotAvailableError } from '@/lib/services/http';
+import { createPendingApiService, ApiNotAvailableError } from '@/lib/services/http';
 
 const state = () => useDemoStore.getState();
 
@@ -249,8 +249,13 @@ describe('demo reset and api mode', () => {
     expect(state().session?.personaId).toBe('candidate');
   });
 
-  it('api adapter fails visibly instead of falling back to mocks', async () => {
-    const api = createHttpService('http://127.0.0.1:9/api');
+  it('api-mode legacy service fails visibly, without network calls or mock fallback', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const api = createPendingApiService();
     await expect(api.jobs.toggleSave('x')).rejects.toBeInstanceOf(ApiNotAvailableError);
+    await expect(api.auth.signInDemo('candidate')).rejects.toThrow(/not connected to the Grooveli API/);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(state().session).toBeNull();
+    fetchSpy.mockRestore();
   });
 });

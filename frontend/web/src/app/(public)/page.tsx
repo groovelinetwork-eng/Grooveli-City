@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { APP_NAME } from '@grooveli/shared';
-import { DISTRICTS, JOBS, ORGANIZATIONS, CITY_EVENTS, formatDate } from '@grooveli/frontend-domain';
+import { DISTRICTS, JOBS, ORGANIZATIONS, CITY_EVENTS } from '@grooveli/frontend-domain';
 import { EnterCityButton } from '@/components/enter-city-button';
 import { salaryRange } from '@/lib/job-format';
+import { DemoBadge, HomeLatest, HomeStats, type HomeMockData } from '@/components/home/home-live';
 
 const ECOSYSTEMS = [
   {
@@ -29,15 +30,21 @@ const ECOSYSTEMS = [
 ];
 
 export default function HomePage() {
+  // Mock-mode values (fixtures); API mode replaces them on the client (components/home/home-live.tsx).
   const recent = [...JOBS].sort((a, b) => b.postedOn.localeCompare(a.postedOn)).slice(0, 4);
   const upcoming = [...CITY_EVENTS].sort((a, b) => a.start.localeCompare(b.start)).slice(0, 3);
+  const mock: HomeMockData = {
+    jobs: JOBS.length,
+    orgs: ORGANIZATIONS.length,
+    districts: DISTRICTS.length,
+    recent: recent.map((j) => ({ id: j.id, title: j.title, org: ORGANIZATIONS.find((o) => o.id === j.organizationId)?.name ?? '', salary: salaryRange(j) })),
+    upcoming: upcoming.map((e) => ({ id: e.id, title: e.title, start: e.start })),
+  };
   return (
     <>
       <section className="hero">
         <div className="container stack" style={{ ['--gap' as string]: '20px' }}>
-          <span className="badge badge-mock" style={{ alignSelf: 'flex-start' }}>
-            Demo build · synthetic data
-          </span>
+          <DemoBadge />
           <h1>
             A career platform
             <br />
@@ -56,26 +63,7 @@ export default function HomePage() {
               Browse jobs without the city →
             </Link>
           </div>
-          <dl className="row" style={{ ['--gap' as string]: '28px', marginTop: 12 }}>
-            <div>
-              <dt className="small" style={{ color: '#a5b4fc' }}>
-                Open roles (synthetic)
-              </dt>
-              <dd style={{ fontSize: '1.5rem', fontWeight: 700 }}>{JOBS.length}</dd>
-            </div>
-            <div>
-              <dt className="small" style={{ color: '#a5b4fc' }}>
-                Organisations
-              </dt>
-              <dd style={{ fontSize: '1.5rem', fontWeight: 700 }}>{ORGANIZATIONS.length}</dd>
-            </div>
-            <div>
-              <dt className="small" style={{ color: '#a5b4fc' }}>
-                City places
-              </dt>
-              <dd style={{ fontSize: '1.5rem', fontWeight: 700 }}>{DISTRICTS.length}</dd>
-            </div>
-          </dl>
+          <HomeStats mock={mock} />
         </div>
       </section>
 
@@ -110,38 +98,7 @@ export default function HomePage() {
         </ul>
       </section>
 
-      <section className="section container grid-2" aria-label="Latest">
-        <div className="card">
-          <div className="card-header">
-            <h2>Newest opportunities</h2>
-            <Link href="/opportunities">See all</Link>
-          </div>
-          <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
-            {recent.map((j) => (
-              <li key={j.id} className="row-between">
-                <Link href={`/opportunities/${j.id}`}>{j.title}</Link>
-                <span className="small muted">
-                  {ORGANIZATIONS.find((o) => o.id === j.organizationId)?.name} · {salaryRange(j)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="card">
-          <div className="card-header">
-            <h2>Upcoming city events</h2>
-            <Link href="/social">See all</Link>
-          </div>
-          <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
-            {upcoming.map((e) => (
-              <li key={e.id} className="row-between">
-                <Link href={`/social/events/${e.id}`}>{e.title}</Link>
-                <span className="small muted">{formatDate(e.start)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
+      <HomeLatest mock={mock} />
     </>
   );
 }

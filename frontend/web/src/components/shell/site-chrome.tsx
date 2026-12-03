@@ -5,6 +5,9 @@ import { usePathname } from 'next/navigation';
 import { getPersona } from '@grooveli/frontend-domain';
 import { useDemoStore, useHydrated } from '@/lib/store/store';
 import { useCityHref } from '@/lib/city-link';
+import { config } from '@/lib/config';
+import { homePathFor } from '@grooveli/frontend-domain/api';
+import { useOptionalAuth } from '@/lib/auth/api-auth';
 
 const LINKS = [
   { href: '/opportunities', label: 'Opportunities' },
@@ -20,7 +23,11 @@ export function SiteHeader() {
   const hydrated = useHydrated();
   const session = useDemoStore((s) => s.session);
   const cityHref = useCityHref();
-  const persona = session ? getPersona(session.personaId) : null;
+  // The demo persona is a mock-mode concept only.
+  const persona = config.dataMode === 'mock' && session ? getPersona(session.personaId) : null;
+  // API mode: the real backend session decides what the header offers.
+  const auth = useOptionalAuth();
+  const apiHome = auth?.session ? homePathFor(auth.session) : null;
   return (
     <header className="site-header">
       <div className="container">
@@ -41,7 +48,11 @@ export function SiteHeader() {
           <a className="btn btn-sm" href={cityHref} style={{ background: 'transparent', color: '#fff' }}>
             Enter the city
           </a>
-          {hydrated && persona ? (
+          {apiHome ? (
+            <Link className="btn btn-sm btn-primary" href={apiHome}>
+              My Grooveli
+            </Link>
+          ) : hydrated && persona ? (
             <Link className="btn btn-sm btn-primary" href={persona.home}>
               My workspace
             </Link>
@@ -65,7 +76,12 @@ export function SiteFooter() {
   return (
     <footer className="site-footer">
       <div className="container">
-        <span>© 2026 Grooveli Network Technology Ltd. · Demo build — all people, companies, jobs and figures are synthetic.</span>
+        <span>
+          © 2026 Grooveli Network Technology Ltd. ·{' '}
+          {config.dataMode === 'mock'
+            ? 'Demo build — all people, companies, jobs and figures are synthetic.'
+            : 'Live data comes from the Grooveli API; areas not yet connected are marked as coming to live mode.'}
+        </span>
         <nav aria-label="Legal" className="row">
           <Link href="/legal/terms">Terms</Link>
           <Link href="/legal/privacy">Privacy</Link>

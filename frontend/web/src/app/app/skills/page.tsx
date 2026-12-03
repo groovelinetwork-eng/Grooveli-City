@@ -1,5 +1,7 @@
 'use client';
 
+import { config } from '@/lib/config';
+import { ApiSkillsPage } from '@/components/career/api-career-views';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { COURSES, SKILL_CHALLENGES, candidateToMatchInput, rankJobs, type SkillRating } from '@grooveli/frontend-domain';
@@ -11,6 +13,10 @@ import { BarChart } from '@/components/ui/widgets';
 import { SkillsEditor } from '@/components/profile/editors';
 
 export default function SkillsPage() {
+  return config.dataMode === 'api' ? <ApiSkillsPage /> : <DemoSkillsPage />;
+}
+
+function DemoSkillsPage() {
   const candidate = useDemoStore((s) => s.candidate);
   const jobs = useDemoStore((s) => s.jobs);
   const results = useDemoStore((s) => s.challengeResults);

@@ -46,6 +46,48 @@ function fit(g: CanvasRenderingContext2D, text: string, maxW: number) {
   return `${t}…`;
 }
 
+/** Greedy word wrap; a single word wider than the line is ellipsized. */
+function breakLines(g: CanvasRenderingContext2D, text: string, maxW: number): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const test = line ? `${line} ${word}` : word;
+    if (g.measureText(test).width <= maxW || !line) line = test;
+    else {
+      lines.push(line);
+      line = word;
+    }
+  }
+  if (line) lines.push(line);
+  return lines.map((l) => (g.measureText(l).width > maxW ? fit(g, l, maxW) : l));
+}
+
+/**
+ * Fits a headline (e.g. a company name) without clipping or tiny text:
+ * 1. one line, shrinking only down to `minOneLine` × maxSize;
+ * 2. otherwise wrapped onto up to `maxLines` lines, shrinking down to `minSize`;
+ * 3. only then ellipsized on the last line.
+ * Leaves `g.font` set to the chosen size.
+ */
+function fitBlock(g: CanvasRenderingContext2D, text: string, opts: { maxW: number; maxSize: number; minSize: number; weight: number; maxLines?: number; minOneLine?: number }) {
+  const { maxW, maxSize, minSize, weight, maxLines = 2, minOneLine = 0.72 } = opts;
+  const font = (size: number) => (g.font = `${weight} ${size}px ${FONT}`);
+  for (let size = maxSize; size >= Math.round(maxSize * minOneLine); size -= 2) {
+    font(size);
+    if (g.measureText(text).width <= maxW) return { lines: [text], size };
+  }
+  for (let size = Math.min(maxSize, Math.round(maxSize * 0.78)); size >= minSize; size -= 2) {
+    font(size);
+    const lines = breakLines(g, text, maxW);
+    if (lines.length <= maxLines && !lines.some((l) => l.endsWith('…'))) return { lines, size };
+  }
+  font(minSize);
+  const all = breakLines(g, text, maxW);
+  const lines = all.slice(0, maxLines);
+  if (all.length > maxLines) lines[maxLines - 1] = fit(g, all.slice(maxLines - 1).join(' '), maxW);
+  return { lines, size: minSize };
+}
+
 function logoMark(g: CanvasRenderingContext2D, x: number, y: number, s: number, color: string, glyph: string) {
   g.fillStyle = color;
   g.beginPath();
@@ -67,11 +109,19 @@ export function logoTexture(org: Org, dark = false) {
   return tex(1024, 256, (g) => {
     logoMark(g, 16, 28, 200, org.logoColor, org.logoGlyph);
     g.fillStyle = dark ? '#1f2330' : '#ffffff';
-    g.font = `800 92px ${FONT}`;
-    g.fillText(fit(g, org.name, 760), 250, 150);
-    g.font = `500 44px ${FONT}`;
+    // Long names shrink a little, then wrap onto two lines; the block stays centred on the logo mark.
+    const name = fitBlock(g, org.name, { maxW: 740, maxSize: 92, minSize: 50, weight: 800 });
+    const tagSize = name.lines.length > 1 ? 34 : 44;
+    const lineH = name.size * 1.06;
+    const blockH = name.size * 0.78 + (name.lines.length - 1) * lineH + (org.tagline ? tagSize * 1.5 : 0);
+    let y = name.lines.length > 1 ? 128 - blockH / 2 + name.size * 0.78 : 150;
+    for (const line of name.lines) {
+      g.fillText(line, 250, y);
+      y += lineH;
+    }
+    g.font = `500 ${tagSize}px ${FONT}`;
     g.fillStyle = dark ? '#4b5163' : 'rgba(255,255,255,0.85)';
-    g.fillText(fit(g, org.tagline, 760), 252, 214);
+    g.fillText(fit(g, org.tagline, 740), 252, name.lines.length > 1 ? y - lineH + tagSize * 1.5 : 214);
   });
 }
 
@@ -87,11 +137,16 @@ export function cultureTexture(org: Org) {
     g.fillRect(0, 0, 14, 560);
     logoMark(g, 60, 56, 110, org.logoColor, org.logoGlyph);
     g.fillStyle = '#ffffff';
-    g.font = `800 58px ${FONT}`;
-    g.fillText(fit(g, org.name, 520), 190, 112);
+    const name = fitBlock(g, org.name, { maxW: 480, maxSize: 58, minSize: 38, weight: 800 });
+    const lineH = name.size * 1.08;
+    let y = name.lines.length > 1 ? 96 : 112;
+    for (const line of name.lines) {
+      g.fillText(line, 190, y);
+      y += lineH;
+    }
     g.font = `600 30px ${FONT}`;
     g.fillStyle = '#c4b5fd';
-    g.fillText(fit(g, org.tagline, 520), 192, 156);
+    g.fillText(fit(g, org.tagline, 480), 192, y - lineH + 44);
     g.font = `400 27px ${FONT}`;
     g.fillStyle = '#e5e7eb';
     wrap(g, org.description, 60, 236, 560, 38, 7);
@@ -197,37 +252,56 @@ export function hiringStepsTexture(color: string) {
 
 /** Lobby information totem: welcome + public announcements. */
 export function announcementsTexture(hq: PublicHqProjection) {
+  // Readability pass: brand header band, larger high-contrast type, a flowing layout (no fixed
+  // offsets that collide with long names), and accent-striped notice cards with clear spacing.
   return tex(512, 1024, (g) => {
-    g.fillStyle = '#101829';
+    const org = hq.organization;
+    const pad = 36;
+    g.fillStyle = '#0d1424';
     g.fillRect(0, 0, 512, 1024);
-    logoMark(g, 40, 50, 96, hq.organization.logoColor, hq.organization.logoGlyph);
+    g.fillStyle = org.logoColor;
+    g.fillRect(0, 0, 512, 10);
+    logoMark(g, pad, 44, 88, org.logoColor, org.logoGlyph);
     g.fillStyle = '#ffffff';
-    g.font = `800 40px ${FONT}`;
-    g.fillText('Welcome', 40, 210);
-    g.font = `500 28px ${FONT}`;
+    g.font = `800 46px ${FONT}`;
+    g.fillText('Welcome', pad, 200);
+    g.fillStyle = '#e2e8f0';
+    g.font = `500 30px ${FONT}`;
+    const welcomeLines = wrap(g, `to ${org.name}.`, pad, 246, 512 - pad * 2, 38, 3);
+    let y = 246 + welcomeLines * 38;
     g.fillStyle = '#cbd5e1';
-    wrap(g, `to ${hq.organization.name}. Please check in at reception.`, 40, 256, 430, 36, 3);
-    g.fillStyle = '#a78bfa';
-    g.font = `700 28px ${FONT}`;
-    g.fillText('NOTICES', 40, 420);
+    g.font = `500 26px ${FONT}`;
+    g.fillText('Please check in at reception.', pad, y + 4);
+    y += 58;
+    g.fillStyle = 'rgba(148,163,184,0.35)';
+    g.fillRect(pad, y, 512 - pad * 2, 2);
+    y += 52;
+    g.fillStyle = '#c4b5fd';
+    g.font = `800 26px ${FONT}`;
+    g.fillText('NOTICES', pad, y);
+    y += 26;
     const list = hq.announcements.slice(0, 3);
     if (!list.length) {
-      g.fillStyle = '#94a3b8';
-      g.font = `500 26px ${FONT}`;
-      g.fillText('No public announcements.', 40, 470);
+      g.fillStyle = '#cbd5e1';
+      g.font = `500 28px ${FONT}`;
+      g.fillText('No public announcements.', pad, y + 40);
+      return;
     }
-    list.forEach((a, i) => {
-      const y = 450 + i * 170;
-      g.fillStyle = '#1c2840';
+    const cardH = Math.min(176, Math.floor((1024 - 28 - y) / list.length) - 18);
+    list.forEach((a) => {
+      g.fillStyle = '#18233b';
       g.beginPath();
-      g.roundRect(30, y, 452, 150, 16);
+      g.roundRect(pad - 8, y, 512 - (pad - 8) * 2, cardH, 14);
       g.fill();
-      g.fillStyle = '#ffffff';
-      g.font = `700 28px ${FONT}`;
-      wrap(g, a.title, 52, y + 46, 410, 34, 2);
-      g.fillStyle = '#94a3b8';
+      g.fillStyle = org.logoColor;
+      g.fillRect(pad - 8, y + 14, 6, cardH - 28);
+      g.fillStyle = '#f8fafc';
+      g.font = `700 30px ${FONT}`;
+      wrap(g, a.title, pad + 16, y + 48, 512 - pad * 2 - 32, 38, cardH > 150 ? 3 : 2);
+      g.fillStyle = '#cbd5e1';
       g.font = `500 22px ${FONT}`;
-      g.fillText(a.publishedAt.slice(0, 10), 52, y + 128);
+      g.fillText(a.publishedAt.slice(0, 10), pad + 16, y + cardH - 22);
+      y += cardH + 18;
     });
   });
 }

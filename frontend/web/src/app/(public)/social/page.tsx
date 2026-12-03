@@ -7,8 +7,14 @@ import { EmptyState, MockNotice, PageHeader } from '@/components/ui/primitives';
 import { SelectField } from '@/components/ui/form';
 import { CommunityCard, EventCard, SocialNav, socialAffinity } from '@/components/social/social-components';
 import { EnterCityButton } from '@/components/enter-city-button';
+import { config } from '@/lib/config';
+import { ApiSocialPage } from '@/components/social/api-social-views';
 
 export default function SocialPage() {
+  return config.dataMode === 'api' ? <ApiSocialPage /> : <DemoSocialPage />;
+}
+
+function DemoSocialPage() {
   const events = useDemoStore((s) => s.events);
   const communities = useDemoStore((s) => s.communities);
   const rsvps = useDemoStore((s) => s.rsvps);

@@ -10,9 +10,17 @@ import { Badge, Button, Card, EmptyState, LinkButton, MockNotice } from '@/compo
 import { SelectField } from '@/components/ui/form';
 import { RequireSessionForAction, SocialNav } from '@/components/social/social-components';
 import { EnterCityButton } from '@/components/enter-city-button';
+import { config } from '@/lib/config';
+import { ApiEventPage } from '@/components/social/api-social-views';
 
 export default function EventPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = use(params);
+  return config.dataMode === 'api'
+    ? <ApiEventPage eventId={eventId} />
+    : <DemoEventPage eventId={eventId} />;
+}
+
+function DemoEventPage({ eventId }: { eventId: string }) {
   const event = useDemoStore((s) => s.events.find((e) => e.id === eventId));
   const attending = useDemoStore((s) => s.rsvps.includes(eventId));
   const blocked = useDemoStore((s) => s.privacy.blockedIds);

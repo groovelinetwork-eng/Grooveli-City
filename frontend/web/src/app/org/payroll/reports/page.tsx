@@ -8,6 +8,8 @@ import { OrgGate } from '@/components/shell/org-guard';
 import { Button, Card, PageHeader, Stat } from '@/components/ui/primitives';
 import { BarChart, DataTable, LineChart } from '@/components/ui/widgets';
 import { PayrollDisclaimer } from '@/components/payroll/payroll-notice';
+import { ApiPayrollReports } from '@/components/payroll/api-payroll-views';
+import { config } from '@/lib/config';
 
 function Reports() {
   const orgId = useOrgId()!;
@@ -64,7 +66,7 @@ function Reports() {
 export default function PayrollReportsPage() {
   return (
     <OrgGate permission="payroll.view" module="payroll">
-      <Reports />
+      {config.dataMode === 'api' ? <ApiPayrollReports /> : <Reports />}
     </OrgGate>
   );
 }

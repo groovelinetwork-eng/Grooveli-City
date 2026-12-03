@@ -47,7 +47,8 @@ function canopyGeometry() {
   c.translate(-0.6, -0.2, -0.45);
   const d = new THREE.IcosahedronGeometry(0.8, 1);
   d.translate(0.1, 0.55, -0.2);
-  return mergeGeometries([a, b, c, d].map((g) => g.toNonIndexed()))!;
+  // Icosahedrons are already non-indexed; only convert indexed inputs (avoids a console warning per blob).
+  return mergeGeometries([a, b, c, d].map((g) => (g.index ? g.toNonIndexed() : g)))!;
 }
 
 export function Props({ props, night, density }: { props: CityProps; night: boolean; density: number }) {

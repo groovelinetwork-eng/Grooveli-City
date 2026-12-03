@@ -19,6 +19,7 @@ export interface CityMapProps {
   onExpand?: () => void;
   /** Opens the Games Hub panel (Games Zone landmark). */
   onOpenGames?: () => void;
+  buildings?: PlacedBuilding[];
 }
 
 type Selection = { type: 'district'; id: DistrictId } | { type: 'building'; id: string } | { type: 'games' } | null;
@@ -41,8 +42,8 @@ function roofShade(h: number, landmark: boolean) {
   return `hsl(215 ${landmark ? 18 : 12}% ${l}%)`;
 }
 
-export function CityMap({ pos, currentDistrict, variant = 'compact', onTravel, onOpenBuilding, onExpand, onOpenGames }: CityMapProps) {
-  const m = useMemo(cityMapModel, []);
+export function CityMap({ pos, currentDistrict, variant = 'compact', onTravel, onOpenBuilding, onExpand, onOpenGames, buildings }: CityMapProps) {
+  const m = useMemo(() => cityMapModel(buildings), [buildings]);
   const full = variant === 'full';
   const world: View = useMemo(() => {
     const pad = 4;

@@ -17,7 +17,7 @@ Sign in at `/login` with any **demo persona** (candidate, organisation admin, HR
 | `@grooveli/city` | `pnpm --filter @grooveli/city typecheck` · `lint` · `test` · `build` (includes the private-data bundle check) |
 | `@grooveli/frontend-e2e` | build web and city, run `pnpm --filter @grooveli/frontend-e2e install-browsers` once, then `pnpm --filter @grooveli/frontend-e2e test` |
 
-Configuration values are all public; never put secrets in them. Web: `frontend/web/.env.example` (`NEXT_PUBLIC_DATA_MODE=mock|api`, `NEXT_PUBLIC_CITY_URL`). City: `frontend/city/.env.example` (`VITE_WEB_URL`, `VITE_DATA_MODE`). `api` mode fails visibly until backend endpoints exist. City URL options: `?district=<id>`, `?org=<id>`, `?renderer=2d` (accessible directory).
+Browser configuration values are public; never put secrets in them. Web: `frontend/web/.env.example` (`NEXT_PUBLIC_DATA_MODE=mock|api`, `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_CITY_URL`, server-only `API_PROXY_TARGET`). City: `frontend/city/.env.example` (`VITE_WEB_URL`, `VITE_DATA_MODE`, `VITE_API_BASE_URL`, dev-server-only `API_PROXY_TARGET`). In `api` mode both apps call the real backend through a same-origin `/api/v1` proxy. Features not yet integrated show an "Integration pending" state, never mock data. Production deployments must set the data mode explicitly. See [`docs/integration/`](docs/integration/README.md): architecture, deployment, development guide, feature inventory, decisions and Step 1 reports. City URL options: `?district=<id>`, `?org=<id>`, `?renderer=2d` (accessible directory).
 
 ## Repository contract (do not flatten)
 ```

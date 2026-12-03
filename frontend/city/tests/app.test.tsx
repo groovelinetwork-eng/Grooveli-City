@@ -7,6 +7,7 @@ vi.mock('../src/scene/CityCanvas', async () => ({ default: (await import('./canv
 
 import { App } from '../src/app/App';
 import { canUseWebGL } from '../src/app/webgl';
+import { DEFAULT_AVATAR } from '@grooveli/frontend-domain/public';
 
 describe('non-WebGL fallback', () => {
   it('detects missing WebGL in jsdom', () => {
@@ -50,6 +51,25 @@ describe('3D city HUD (canvas stubbed)', () => {
     expect(screen.getByText(/Street|Grooveli Plaza/, { selector: '.hud-location span' })).toBeInTheDocument();
   });
 
+  it('exposes existing web notifications, messages and account links for a bridged visitor', async () => {
+    localStorage.setItem('grooveli.city-bridge.v1', JSON.stringify({
+      version: 1,
+      displayName: 'Ada Lovelace',
+      level: 2,
+      levelProgress: 0.5,
+      avatar: DEFAULT_AVATAR,
+      publicOrgUpdates: {},
+      updatedAt: new Date().toISOString(),
+    }));
+    render(<App search="" webgl />);
+    await screen.findByTestId('canvas-stub');
+    await userEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    const menu = screen.getByRole('dialog', { name: 'Menu' });
+    expect(within(menu).getByRole('link', { name: /Notifications/ }).getAttribute('href')).toContain('/app/notifications');
+    expect(within(menu).getByRole('link', { name: /Messages/ }).getAttribute('href')).toContain('/social/messages');
+    expect(within(menu).getByRole('link', { name: /Account & settings/ }).getAttribute('href')).toContain('/account');
+  });
+
   it('opens Places with P, travels, and closes panels with Esc', async () => {
     render(<App search="" webgl />);
     await screen.findByTestId('canvas-stub');
@@ -73,6 +93,19 @@ describe('3D city HUD (canvas stubbed)', () => {
     await userEvent.click(within(panel).getByRole('button', { name: /Enter headquarters/ }));
     // the room is built behind the door transition, then shown
     expect(await screen.findByText(/Inside Kestrel Systems HQ/)).toBeInTheDocument();
+    // Toolbar: every HQ station appears once, in labelled groups; staff tools keep their lock.
+    const toolbar = screen.getByRole('group', { name: 'Things in this room' });
+    const groupNames = within(toolbar).getAllByRole('group').map((g) => g.getAttribute('aria-label'));
+    expect(groupNames).toEqual(['Visit', 'Careers', 'Workplace', 'Members only — opens staff tools that check your access']);
+    const { HQ_STATIONS } = await import('../src/app/interiors');
+    expect(within(toolbar).getAllByRole('button').map((b) => b.getAttribute('aria-label')).sort()).toEqual(HQ_STATIONS.map((s) => s.label).sort());
+    const members = within(toolbar).getByRole('group', { name: /Members only/ });
+    expect(members).toHaveClass('is-restricted');
+    expect(members.textContent).toContain('🔒');
+    expect(within(members).getByRole('button', { name: 'Employee records' })).toBeInTheDocument();
+    // Keyboard focus names the station in the hint line.
+    act(() => within(toolbar).getByRole('button', { name: 'Recruitment desk' }).focus());
+    expect(toolbar.querySelector('.station-hint')).toHaveTextContent('Recruitment desk');
     await userEvent.click(screen.getByRole('button', { name: /Careers board/ }));
     const careers = screen.getByRole('dialog', { name: /Careers board/ });
     expect(within(careers).getAllByRole('link').some((a) => a.getAttribute('href')!.includes('/opportunities/job-k-'))).toBe(true);

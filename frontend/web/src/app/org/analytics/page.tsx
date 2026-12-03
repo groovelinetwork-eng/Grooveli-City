@@ -1,5 +1,7 @@
 'use client';
 
+import { config } from '@/lib/config';
+import { ApiAnalyticsPage } from '@/components/engagement/api-engagement-views';
 import { useMemo } from 'react';
 import { WORKFORCE_HISTORY, formatNaira, toCsv } from '@grooveli/frontend-domain';
 import { useDemoStore } from '@/lib/store/store';
@@ -90,7 +92,7 @@ function Intelligence() {
 export default function AnalyticsPage() {
   return (
     <OrgGate permission="analytics.view" module="analytics">
-      <Intelligence />
+      {config.dataMode === 'api' ? <ApiAnalyticsPage /> : <Intelligence />}
     </OrgGate>
   );
 }

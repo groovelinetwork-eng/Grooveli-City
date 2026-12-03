@@ -9,6 +9,8 @@ import { OrgGate } from '@/components/shell/org-guard';
 import { Badge, Button, Card, EmptyState, MockNotice, PageHeader } from '@/components/ui/primitives';
 import { Checkbox, SelectField } from '@/components/ui/form';
 import { MatchExplanation } from '@/components/recruitment/recruitment-components';
+import { config } from '@/lib/config';
+import { ApiTalentSearch } from '@/components/recruitment/api-talent-search';
 
 function Sourcing() {
   const jobs = useOrgJobs().filter((j) => j.status === 'published');
@@ -80,7 +82,7 @@ function Sourcing() {
 export default function SourcingPage() {
   return (
     <OrgGate permission="recruitment.manage" module="recruitment">
-      <Sourcing />
+      {config.dataMode === 'api' ? <ApiTalentSearch /> : <Sourcing />}
     </OrgGate>
   );
 }

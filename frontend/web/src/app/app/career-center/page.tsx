@@ -1,5 +1,7 @@
 'use client';
 
+import { config } from '@/lib/config';
+import { ApiCareerCenterPage } from '@/components/assistant/api-assistant-views';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { candidateToMatchInput, matchJob } from '@grooveli/frontend-domain';
@@ -14,6 +16,10 @@ import { FitBadge } from '@/components/jobs/job-components';
 const SUGGESTIONS = ['Find me a ₦300k+ remote HR role', 'Apply for the best 3', 'What skills should I learn?', 'Help with my CV', 'Draft a cover letter', 'Any deadlines coming up?'];
 
 export default function CareerCenterPage() {
+  return config.dataMode === 'api' ? <ApiCareerCenterPage /> : <DemoCareerCenterPage />;
+}
+
+function DemoCareerCenterPage() {
   const state = useDemoStore();
   const thread = state.aiThread;
   const [text, setText] = useState('');

@@ -34,7 +34,9 @@ test('J1 candidate: register → identity/avatar → city → company job → si
   // Navigate to Tech Hub and open the canonical web job list.
   if (mode === '3d') {
     await expect(page.getByRole('link', { name: /Ada Test/ })).toBeVisible();
-    await page.getByRole('button', { name: 'Places (P)' }).click();
+    // Places moved from the HUD into the Menu panel (commit dcb04d4); the P shortcut still works too.
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: /Places \(P\)/ }).click();
     await page.getByRole('dialog', { name: 'Places' }).getByRole('button', { name: /Technology Hub/ }).click();
   } else {
     await page.getByRole('button', { name: 'Technology Hub' }).click();

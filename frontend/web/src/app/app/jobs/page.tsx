@@ -4,6 +4,8 @@ import { Suspense, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { candidateToMatchInput, matchJob, parseDistrict, type Job } from '@grooveli/frontend-domain';
 import { useDemoStore } from '@/lib/store/store';
+import { config } from '@/lib/config';
+import { ApiCandidateJobs } from '@/components/jobs/api-job-views';
 import { getService } from '@/lib/services';
 import { useAction } from '@/lib/hooks/use-action';
 import { EmptyState, PageHeader } from '@/components/ui/primitives';
@@ -67,13 +69,17 @@ function JobSearch() {
   );
 }
 
+/** API mode: backend-ranked matches, full search and saved jobs. */
+function ApiJobSearch() {
+  const params = useSearchParams();
+  return <ApiCandidateJobs initialDistrict={parseDistrict(params.get('district'))} />;
+}
+
 export default function CandidateJobsPage() {
   return (
     <>
       <PageHeader title="Find jobs" description="Search, filter and save. Fit scores explain matching skills and gaps — they are a transparent heuristic, not AI." />
-      <Suspense fallback={null}>
-        <JobSearch />
-      </Suspense>
+      <Suspense fallback={null}>{config.dataMode === 'api' ? <ApiJobSearch /> : <JobSearch />}</Suspense>
     </>
   );
 }

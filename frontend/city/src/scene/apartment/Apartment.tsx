@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { Interactive } from '../interior/Interactive';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { ContactShadows, PerspectiveCamera } from '@react-three/drei';
+import { PerspectiveCamera } from '@react-three/drei';
+import { ContactShadows } from '../interior/ContactShadows';
 import * as THREE from 'three';
 import type { AvatarConfig } from '@grooveli/frontend-domain/public';
 import { Avatar } from '../Avatar';

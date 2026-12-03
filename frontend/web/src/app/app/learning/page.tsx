@@ -1,5 +1,7 @@
 'use client';
 
+import { config } from '@/lib/config';
+import { ApiLearningPage } from '@/components/career/api-career-views';
 import { useMemo } from 'react';
 import { COURSES, candidateToMatchInput, rankJobs } from '@grooveli/frontend-domain';
 import { useDemoStore } from '@/lib/store/store';
@@ -9,6 +11,10 @@ import { Badge, Card, PageHeader, ProgressBar } from '@/components/ui/primitives
 import { Checkbox } from '@/components/ui/form';
 
 export default function LearningPage() {
+  return config.dataMode === 'api' ? <ApiLearningPage /> : <DemoLearningPage />;
+}
+
+function DemoLearningPage() {
   const candidate = useDemoStore((s) => s.candidate);
   const jobs = useDemoStore((s) => s.jobs);
   const progress = useDemoStore((s) => s.courseProgress);

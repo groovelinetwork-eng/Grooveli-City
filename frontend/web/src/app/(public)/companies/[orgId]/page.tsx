@@ -5,6 +5,8 @@ import { use } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { formatDate, getDistrict } from '@grooveli/frontend-domain';
 import { useDemoStore } from '@/lib/store/store';
+import { config } from '@/lib/config';
+import { ApiCompanyDetail } from '@/components/jobs/api-job-views';
 import { Badge, Card, EmptyState, LinkButton } from '@/components/ui/primitives';
 import { OrgLogo } from '@/components/ui/avatar';
 import { salaryRange } from '@/components/jobs/job-components';
@@ -19,8 +21,7 @@ const CULTURE_LABELS: Record<string, string> = {
   workLife: 'Work-life balance',
 };
 
-export default function CompanyPage({ params }: { params: Promise<{ orgId: string }> }) {
-  const { orgId } = use(params);
+function DemoCompany({ orgId }: { orgId: string }) {
   const org = useDemoStore((s) => s.organizations.find((o) => o.id === orgId));
   const jobs = useDemoStore(useShallow((s) => s.jobs.filter((j) => j.organizationId === orgId && j.status === 'published')));
   const announcements = useDemoStore(useShallow((s) => s.announcements.filter((a) => a.organizationId === orgId && a.audience === 'public-hq')));
@@ -146,4 +147,9 @@ export default function CompanyPage({ params }: { params: Promise<{ orgId: strin
       </div>
     </div>
   );
+}
+
+export default function CompanyPage({ params }: { params: Promise<{ orgId: string }> }) {
+  const { orgId } = use(params);
+  return config.dataMode === 'api' ? <ApiCompanyDetail orgId={orgId} /> : <DemoCompany orgId={orgId} />;
 }

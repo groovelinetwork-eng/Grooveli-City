@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MarketSnapshot } from '@grooveli/frontend-domain/public';
 import { mockSnapshot, type MarketsAdapter } from './markets';
 
-export type MarketFeedStatus = 'loading' | 'live' | 'demo' | 'fallback';
+export type MarketFeedStatus = 'loading' | 'live' | 'demo' | 'fallback' | 'unavailable' | 'error';
 
 export interface MarketFeedState {
   snapshot: MarketSnapshot | null;
@@ -26,6 +26,10 @@ export function useMarketFeed(adapter: MarketsAdapter, refreshMs: number, enable
 
   useEffect(() => {
     if (!enabled) return;
+    if (adapter.kind === 'unavailable') {
+      setState({ snapshot: null, status: 'unavailable', error: 'The live market feed is not configured.' });
+      return;
+    }
     let alive = true;
     let timer: number | undefined;
     let ctrl: AbortController | null = null;
@@ -44,6 +48,7 @@ export function useMarketFeed(adapter: MarketsAdapter, refreshMs: number, enable
         const live = lastLive.current;
         const age = live ? Date.now() - new Date(live.asOf).getTime() - live.delayedMinutes * 60000 : Infinity;
         if (live && age < MAX_STALE_MS) setState({ snapshot: live, status: 'live', error: message });
+        else if (adapter.kind === 'http') setState({ snapshot: null, status: 'error', error: message });
         else setState({ snapshot: mockSnapshot(new Date()), status: 'fallback', error: message });
       }
     };

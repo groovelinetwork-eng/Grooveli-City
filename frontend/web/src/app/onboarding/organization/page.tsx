@@ -15,6 +15,10 @@ import {
   type WorkMode,
 } from '@grooveli/frontend-domain';
 import { useDemoStore } from '@/lib/store/store';
+import { useRouter } from 'next/navigation';
+import { config } from '@/lib/config';
+import { useCreateOrganization } from '@/lib/org-source';
+import { useSwitchOrganization } from '@/lib/auth/api-auth';
 import { getService } from '@/lib/services';
 import type { OrganizationInput } from '@/lib/services/contracts';
 import { useAction } from '@/lib/hooks/use-action';
@@ -69,7 +73,9 @@ export default function OrganizationOnboardingPage() {
   const [inviteEmail, setInviteEmail] = useState('');
   const [tier, setTier] = useState<SubscriptionTier>('growth');
   const [createdId, setCreatedId] = useState<string | null>(null);
-  const create = useAction((input: OrganizationInput) => getService().organizations.create(input), { success: 'Organisation created (demo)' });
+  const api = config.dataMode === 'api';
+  const createOrg = useCreateOrganization();
+  const create = useAction((input: OrganizationInput) => (api ? createOrg(input) : getService().organizations.create(input)), { success: api ? 'Organisation created' : 'Organisation created (demo)' });
   const setP = <K extends keyof typeof profile>(k: K, v: (typeof profile)[K]) => setProfile((p) => ({ ...p, [k]: v }));
   const setCulture = (k: keyof typeof profile.culture, v: string) => setProfile((p) => ({ ...p, culture: { ...p.culture, [k]: v } }));
 
@@ -89,11 +95,17 @@ export default function OrganizationOnboardingPage() {
           <OrgLogo glyph={profile.logoGlyph || profile.name[0] || '?'} color={profile.logoColor} name={profile.name} size={56} />
           <h1 id="org-done">{profile.name} is ready</h1>
         </div>
-        <p className="muted">You are the founding administrator. Invitations are pending (simulated — no emails were sent).</p>
+        <p className="muted">
+          {api ? 'You are the founding administrator. Invitations you added are pending until accepted.' : 'You are the founding administrator. Invitations are pending (simulated — no emails were sent).'}
+        </p>
         <div className="row">
-          <LinkButton href="/org" variant="primary">
-            Open the organisation workspace
-          </LinkButton>
+          {api ? (
+            <OpenWorkspaceButton organizationId={createdId} />
+          ) : (
+            <LinkButton href="/org" variant="primary">
+              Open the organisation workspace
+            </LinkButton>
+          )}
           <LinkButton href="/org/recruitment/vacancies/new">Publish your first vacancy</LinkButton>
           <EnterCityButton district={profile.district} organizationId={createdId} label="Preview virtual HQ" />
         </div>
@@ -131,7 +143,7 @@ export default function OrganizationOnboardingPage() {
         <h1>Set up your organisation</h1>
         <p className="muted">Establish your company as a recognisable place in Grooveli City and a collaborative workspace for your team.</p>
       </header>
-      <MockNotice title="Demo workspace">Organisation data stays in this browser. Verification, billing and email invitations are not performed.</MockNotice>
+      {api ? null : <MockNotice title="Demo workspace">Organisation data stays in this browser. Verification, billing and email invitations are not performed.</MockNotice>}
       <Wizard
         label="Organisation onboarding"
         finishLabel="Create organisation"
@@ -367,7 +379,11 @@ export default function OrganizationOnboardingPage() {
                   onChange={(v) => setTier(v as SubscriptionTier)}
                   options={(['starter', 'growth', 'enterprise'] as SubscriptionTier[]).map((t) => ({ value: t, label: t[0]!.toUpperCase() + t.slice(1) }))}
                 />
-                <p className="small muted">Includes: {DEFAULT_TIER_MODULES[tier].map((m) => MODULE_LABELS[m]).join(' · ')}</p>
+                {api ? (
+                  <p className="small muted">The modules included in your plan are confirmed by Grooveli and shown on the Plan & modules page after setup.</p>
+                ) : (
+                  <p className="small muted">Includes: {DEFAULT_TIER_MODULES[tier].map((m) => MODULE_LABELS[m]).join(' · ')}</p>
+                )}
                 <ul className="stack" style={{ listStyle: 'none', padding: 0, ['--gap' as string]: '6px' }} aria-label="Setup checklist">
                   {[
                     ['Company profile', profile.name.trim().length > 1],
@@ -391,5 +407,26 @@ export default function OrganizationOnboardingPage() {
         ]}
       />
     </div>
+  );
+}
+
+/** API mode: enter the new workspace through the backend's organisation switch (explicit, confirmed). */
+function OpenWorkspaceButton({ organizationId }: { organizationId: string }) {
+  const router = useRouter();
+  const sw = useSwitchOrganization();
+  return (
+    <>
+      <Button
+        variant="primary"
+        pending={sw.isPending}
+        onClick={() => {
+          if (sw.isPending) return;
+          sw.mutate(organizationId, { onSuccess: () => router.push('/org') });
+        }}
+      >
+        Open the organisation workspace
+      </Button>
+      {sw.isError ? <InfoNotice tone="error">The workspace couldn&apos;t be opened. Try again, or choose it from your organisations.</InfoNotice> : null}
+    </>
   );
 }

@@ -2,15 +2,17 @@ import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, use
 import { DISTRICTS, getDistrict, type DistrictId, type PresenceProjection } from '@grooveli/frontend-domain/public';
 import { canUseWebGL } from './webgl';
 import { cityConfig } from './config';
+import { CITY_API_MODE } from './liveData';
 import { isNight, loadSettings, saveSettings, webHref, type CitySettings } from './settings';
 import type { InteriorKind, Station } from './interiors';
-import { parseLaunchParams, readBridge, resolveIdentity } from '../services/identity';
-import { buildWorldData } from '../services/world-data';
+import { citySignInHref, parseLaunchParams, readBridge, resolveIdentity } from '../services/identity';
+import { CityQueryProvider, useCityIdentity, useCityWorldQuery, useGamesCatalogueQuery } from './query';
+import { buildingsForWorld, buildWorldData, pendingWorldData, worldDataFromSnapshot, type WorldData } from '../services/world-data';
 import { SimulatedPresenceAdapter } from '../services/presence';
 import { createMarketsAdapter, marketsBoardModel } from '../services/markets';
 import { useMarketFeed } from '../services/useMarketFeed';
 import { QUALITY } from '../world/ambient';
-import { INTERACTABLES, PLACED_BUILDINGS, districtAt, districtKiosk, spawnPoint, type CityFeatureId, type Interactable, type PlacedBuilding, type Vec2 } from '../world/layout';
+import { DECOR_PLACED, districtAt, districtKiosk, interactablesFor, spawnPoint, type CityFeatureId, type Interactable, type PlacedBuilding, type Vec2 } from '../world/layout';
 import { nearestInteractable } from '../world/movement';
 import { CAMERA, createCityView } from '../scene/camera';
 import type { InputState, PlayerState } from '../scene/Player';
@@ -22,10 +24,12 @@ import { enterInfo, leaveInfo, useSceneTransition } from './sceneTransition';
 import { preloadTargetAt } from './preloadTarget';
 import { SceneTransition } from '../ui/SceneTransition';
 import { GamePanel, GamesHubPanel } from '../ui/GamesPanels';
-import { useGameListings } from './useGames';
+import { MOCK_GAME_LISTINGS } from './useGames';
+import type { GameListing } from '../services/games';
 import type { GameId, GameStationId } from '../world/gamesZone';
 import { CityMap } from '../ui/CityMap';
 import { BuildingPanel, DistrictPanel, HelpPanel, MarketsPanel, MenuPanel, NotificationsPanel, PeoplePanel, PlacesPanel, SettingsPanel, StationList, StationPanel, hqFor } from '../ui/panels';
+import { ApiBuildingPanel, ApiOrganizationPanel, ApiStationPanel } from '../ui/ApiPanels';
 import { Panel, SimTag } from '../ui/Panel';
 
 const CityCanvas = lazy(() => import('../scene/CityCanvas'));
@@ -45,6 +49,7 @@ class SceneBoundary extends Component<{ onError: (e: Error) => void; children: R
 
 type Overlay =
   | { kind: 'place'; target: Interactable }
+  | { kind: 'organization'; organizationId: string }
   | { kind: 'places' }
   | { kind: 'people' }
   | { kind: 'settings' }
@@ -75,14 +80,76 @@ const MOVE_KEYS: Record<string, [number, number]> = {
   ArrowRight: [1, 0],
 };
 
-export function App({ search: searchProp, webgl: webglProp }: { search?: string; webgl?: boolean }) {
+interface CityAppProps {
+  search?: string;
+  webgl?: boolean;
+}
+
+/** Each data mode owns a separate provider boundary. */
+export function App(props: CityAppProps) {
+  return CITY_API_MODE ? (
+    <CityQueryProvider>
+      <ApiCityApp {...props} />
+    </CityQueryProvider>
+  ) : (
+    <MockCityApp {...props} />
+  );
+}
+
+function useLaunchContext({ search: searchProp, webgl: webglProp }: CityAppProps) {
   // Evaluated once per mount (never per render): the WebGL probe must not leak contexts.
   const [search] = useState(() => searchProp ?? window.location.search);
   const [webgl] = useState(() => webglProp ?? canUseWebGL());
   const launch = useMemo(() => parseLaunchParams(search), [search]);
+  return { search, webgl, launch };
+}
+
+/** Mock mode has no API provider and never calls API services. */
+function MockCityApp(props: CityAppProps) {
+  const { search, webgl, launch } = useLaunchContext(props);
   const bridge = useMemo(() => readBridge(typeof localStorage !== 'undefined' ? localStorage : null), []);
   const identity = useMemo(() => resolveIdentity(search, bridge), [search, bridge]);
   const data = useMemo(() => buildWorldData(bridge), [bridge]);
+  return <CityExperience search={search} webgl={webgl} launch={launch} identity={identity} data={data} games={{ listings: MOCK_GAME_LISTINGS, status: 'ready' }} />;
+}
+
+/** API mode uses only domain queries; failures remain visible and never fall back to fixtures. */
+function ApiCityApp(props: CityAppProps) {
+  const { search, webgl, launch } = useLaunchContext(props);
+  const world = useCityWorldQuery();
+  const identity = useCityIdentity();
+  const gamesQuery = useGamesCatalogueQuery();
+  const data = useMemo(
+    () => (world.data ? worldDataFromSnapshot(world.data) : pendingWorldData(world.isError ? 'error' : 'loading')),
+    [world.data, world.isError],
+  );
+  const listings = useMemo<GameListing[]>(
+    () => (gamesQuery.data ?? []).map(({ id, availability, message }) => ({ id, availability, ...(message === undefined ? {} : { message }) })),
+    [gamesQuery.data],
+  );
+  const games = { listings, status: gamesQuery.isError ? 'error' as const : gamesQuery.isPending ? 'loading' as const : 'ready' as const };
+  return <CityExperience search={search} webgl={webgl} launch={launch} identity={identity} data={data} games={games} />;
+}
+
+/** The shared city shell. API and mock data are supplied by separate parents. */
+function CityExperience({
+  search,
+  webgl,
+  launch,
+  identity,
+  data,
+  games,
+}: {
+  search: string;
+  webgl: boolean;
+  launch: ReturnType<typeof parseLaunchParams>;
+  identity: ReturnType<typeof resolveIdentity>;
+  data: WorldData;
+  games: { listings: GameListing[]; status: 'loading' | 'error' | 'ready' };
+}) {
+  const placedBuildings = useMemo(() => buildingsForWorld(data), [data]);
+  const cityBuildings = useMemo(() => [...placedBuildings, ...DECOR_PLACED], [placedBuildings]);
+  const interactables = useMemo(() => interactablesFor(placedBuildings), [placedBuildings]);
   const [settings, setSettingsState] = useState<CitySettings>(loadSettings);
   const [fallback, setFallback] = useState<string | null>(
     !webgl ? 'WebGL is not available on this device, so you are seeing the accessible directory view.' : launch.forceDirectory ? 'Directory view (2D) selected.' : null,
@@ -103,9 +170,8 @@ export function App({ search: searchProp, webgl: webglProp }: { search?: string;
   const [featurePulse, setFeaturePulse] = useState(0);
   const touch = useTouchControls(settings.touchControls);
   const sceneTx = useSceneTransition(settings.reducedMotion);
-  const marketsAdapter = useMemo(() => createMarketsAdapter(cityConfig.marketsFeedUrl), []);
-  // Games: availability comes from the games service (none configured yet → every game "Coming soon").
-  const gameListings = useGameListings();
+  const marketsAdapter = useMemo(() => createMarketsAdapter(cityConfig.marketsFeedUrl, cityConfig.dataMode), []);
+  const gameListings = games.listings;
   const marketFeed = useMarketFeed(marketsAdapter, cityConfig.marketsRefreshMs, !fallback);
   const marketsModel = useMemo(() => (marketFeed.snapshot ? marketsBoardModel(marketFeed.snapshot, { fallback: marketFeed.status === 'fallback' }) : null), [marketFeed]);
   const [opened, setOpened] = useState<string | null>(null);
@@ -122,10 +188,18 @@ export function App({ search: searchProp, webgl: webglProp }: { search?: string;
   // Prepare the nearest company HQ in the background while the player walks up to it.
   const preloadBuilding = useMemo(() => (interior ? null : preloadTargetAt(pos)), [interior, pos]);
   const preloadOrgId = preloadBuilding?.organizationId ?? preloadBuilding?.id ?? null;
-  const preload = useMemo(() => (preloadOrgId ? { key: preloadOrgId, hq: hqFor(data, preloadBuilding?.organizationId) } : null), [preloadOrgId, data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const preload = useMemo(
+    () => {
+      if (!preloadBuilding || !preloadOrgId) return null;
+      const projection = hqFor(data, preloadBuilding.organizationId);
+      if (CITY_API_MODE && !projection) return null;
+      return { key: preloadOrgId, hq: projection };
+    },
+    [preloadBuilding, preloadOrgId, data],
+  );
   // Public-safe visitor summary for AI Center displays: real bridged level only.
   const visitor = useMemo(
-    () => ({ name: identity.displayName, level: identity.level, levelProgress: identity.levelProgress, guest: identity.source === 'guest' }),
+    () => ({ name: identity.displayName, level: identity.level, levelProgress: identity.levelProgress, guest: identity.source === 'guest' || identity.source === 'url' }),
     [identity],
   );
   // "Today's Top Jobs" rooftop screen: real public vacancy counts grouped by title.
@@ -135,24 +209,46 @@ export function App({ search: searchProp, webgl: webglProp }: { search?: string;
     return [...counts.entries()].map(([title, count]) => ({ title, count })).sort((a, b) => b.count - a.count || a.title.localeCompare(b.title)).slice(0, 3);
   }, [data]);
 
-  // Simulated presence (bounded update rate, explicitly labelled).
+  const openOrganization = useCallback(
+    (organizationId: string) => {
+      const target = interactables.find((item) => item.kind === 'building' && item.building.organizationId === organizationId);
+      if (target) {
+        setOverlay({ kind: 'place', target });
+        return;
+      }
+      const organization = data.hqs.find((item) => item.organization.id === organizationId);
+      if (!organization) return;
+      const kiosk = districtKiosk(organization.organization.district);
+      player.current = { ...player.current, pos: { x: kiosk.x, z: kiosk.z + 1.5 }, target: null };
+      setInterior(null);
+      setPos(player.current.pos);
+      setOverlay({ kind: 'organization', organizationId });
+    },
+    [data.hqs, interactables],
+  );
+
+  // Named presence is synthetic and therefore available only in mock mode.
   useEffect(() => {
-    if (fallback) return;
+    if (fallback || CITY_API_MODE) return;
     const adapter = new SimulatedPresenceAdapter(settings.reducedMotion ? 0.25 : 1);
     return adapter.subscribe(setPeople);
   }, [fallback, settings.reducedMotion]);
 
-  // Open the HQ or district panel for deep links.
+  // Open an ID-matched HQ or district panel for deep links.
   useEffect(() => {
     if (fallback) return;
     if (launch.organizationId) {
-      const t = INTERACTABLES.find((i) => i.kind === 'building' && i.building.organizationId === launch.organizationId);
+      const t = interactables.find((i) => i.kind === 'building' && i.building.organizationId === launch.organizationId);
       if (t) setOverlay({ kind: 'place', target: t });
+      else {
+        const organization = data.hqs.find((item) => item.organization.id === launch.organizationId);
+        if (organization) openOrganization(launch.organizationId);
+      }
     } else if (launch.district) {
-      const t = INTERACTABLES.find((i) => i.kind === 'district' && i.district === launch.district);
+      const t = interactables.find((i) => i.kind === 'district' && i.district === launch.district);
       if (t) setOverlay({ kind: 'place', target: t });
     }
-  }, [launch, fallback]);
+  }, [launch, fallback, interactables, data.hqs, openOrganization]);
 
   const onAssist = useCallback((name: string | null) => {
     setAssistName(name);
@@ -179,9 +275,9 @@ export function App({ search: searchProp, webgl: webglProp }: { search?: string;
 
   /** Map → existing building panel (details + Enter); no new movement rules. */
   const openBuildingFromMap = useCallback((b: PlacedBuilding) => {
-    const target = INTERACTABLES.find((i) => i.kind === 'building' && i.id === b.id);
+    const target = interactables.find((i) => i.kind === 'building' && i.id === b.id);
     if (target) setOverlay({ kind: 'place', target });
-  }, []);
+  }, [interactables]);
 
   const rotateView = useCallback((dir: 1 | -1 | 0) => {
     if (dir === 0) view.current.reset = true;
@@ -189,29 +285,31 @@ export function App({ search: searchProp, webgl: webglProp }: { search?: string;
   }, []);
 
   const onMoved = useCallback((p: Vec2) => {
-    setPos({ ...p });
-    const n = nearestInteractable(p);
+    setPos((prev) => (prev.x === p.x && prev.z === p.z ? prev : { ...p }));
+    const n = nearestInteractable(p, interactables);
     setNearby((prev) => {
-      if (prev?.id !== n?.id && n) setAnnouncement(`Near ${n.label}. Press E to interact.`);
-      return n;
+      if (prev?.id === n?.id) return prev;
+      if (n) setAnnouncement(`Near ${n.label}. Press E to interact.`);
+      else if (prev) setAnnouncement('');
+      return n ?? null;
     });
-  }, []);
+  }, [interactables]);
 
   const travel = useCallback((d: DistrictId) => {
     const k = districtKiosk(d);
     player.current = { ...player.current, pos: { x: k.x, z: k.z + 1.5 }, target: null };
     setInterior(null);
     setPos(player.current.pos);
-    const t = INTERACTABLES.find((i) => i.kind === 'district' && i.district === d)!;
+    const t = interactables.find((i) => i.kind === 'district' && i.district === d)!;
     setOverlay({ kind: 'place', target: t });
     setAnnouncement(`Travelled to ${getDistrict(d).name}.`);
-  }, []);
+  }, [interactables]);
 
   const startTransition = sceneTx.start;
   const enterBuilding = useCallback(
     (buildingId: string) => {
-      const b = PLACED_BUILDINGS.find((x) => x.id === buildingId);
-      if (!b) return;
+      const b = placedBuildings.find((x) => x.id === buildingId);
+      if (!b || !b.enterable || b.decor) return;
       const kind: InteriorKind = b.district === 'apartment' ? 'apartment' : b.district === 'ai-center' ? 'ai-center' : 'hq';
       const org = hqFor(data, b.organizationId)?.organization ?? null;
       setOverlay(null);
@@ -225,7 +323,7 @@ export function App({ search: searchProp, webgl: webglProp }: { search?: string;
         setAnnouncement(`Entered ${b.name}. Use the list of things in this room, or press Escape to leave.`);
       });
     },
-    [data, startTransition],
+    [data, placedBuildings, startTransition],
   );
 
   const leaveBuilding = useCallback(() => {
@@ -249,14 +347,14 @@ export function App({ search: searchProp, webgl: webglProp }: { search?: string;
       if (nearStation) setOverlay({ kind: 'station', station: nearStation });
       return;
     }
-    const n = nearestInteractable(player.current.pos);
+    const n = nearestInteractable(player.current.pos, interactables);
     if (n?.kind === 'feature') activateFeature(n.id);
     else if (n?.kind === 'game') openGame(n.id);
     else if (n) setOverlay({ kind: 'place', target: n });
-  }, [interior, nearStation, activateFeature, openGame]);
+  }, [interior, nearStation, activateFeature, openGame, interactables]);
 
   const onBuildingClick = useCallback((b: PlacedBuilding) => {
-    const target = INTERACTABLES.find((i) => i.kind === 'building' && i.id === b.id);
+    const target = interactables.find((i) => i.kind === 'building' && i.id === b.id);
     if (!target) {
       // Non-enterable: walk toward its district kiosk instead.
       player.current.target = districtKiosk(b.district);
@@ -265,7 +363,7 @@ export function App({ search: searchProp, webgl: webglProp }: { search?: string;
     const d = Math.hypot(target.position.x - player.current.pos.x, target.position.z - player.current.pos.z);
     if (d < 4) setOverlay({ kind: 'place', target });
     else player.current.target = { ...target.position };
-  }, []);
+  }, [interactables]);
 
   // Keyboard controls. Movement is ignored while typing in form controls.
   useEffect(() => {
@@ -329,10 +427,26 @@ export function App({ search: searchProp, webgl: webglProp }: { search?: string;
   }, [fallback, overlay, interior, interact, leaveBuilding, rotateView, sceneTx.blocking]);
 
   if (fallback) {
-    return <Directory identity={identity} data={data} reason={fallback} initialDistrict={launch.district} onTry3d={webgl ? () => setFallback(null) : undefined} />;
+    return (
+      <Directory
+        identity={identity}
+        data={data}
+        gameData={games}
+        buildings={cityBuildings}
+        reason={fallback}
+        initialDistrict={launch.district}
+        initialOrganizationId={launch.organizationId}
+        onTry3d={webgl ? () => setFallback(null) : undefined}
+      />
+    );
   }
 
-  const homeHref = webHref(identity.source === 'guest' ? { type: 'signIn' } : { type: 'openDashboard' }, district);
+  const homeHref = identity.source === 'guest' || identity.source === 'unavailable'
+    ? cityConfig.dataMode === 'api'
+      ? citySignInHref(cityConfig.webUrl, search)
+      : webHref({ type: 'signIn' }, district)
+    : webHref({ type: 'openDashboard' }, district);
+  const privateExperience = identity.source === 'session' || (identity.source === 'bridge' && cityConfig.dataMode === 'mock');
 
   return (
     <div className={`city-root${night ? ' is-night' : ''}`}>
@@ -355,7 +469,9 @@ export function App({ search: searchProp, webgl: webglProp }: { search?: string;
               eventDistricts={eventDistricts}
               currentDistrict={district}
               nearbyId={nearby?.kind === 'building' || nearby?.kind === 'feature' || nearby?.kind === 'game' ? nearby.id : null}
+              buildings={cityBuildings}
               topJobs={topJobs}
+              topJobsStatus={data.status}
               interior={interior ? { kind: interior.kind, brand: hq ? { color: hq.organization.logoColor, name: hq.organization.name } : undefined, hq } : null}
               onMoved={onMoved}
               onGround={(p) => (player.current.target = p)}
@@ -383,11 +499,13 @@ export function App({ search: searchProp, webgl: webglProp }: { search?: string;
       <div id="city-hud" className={`hud${touch.show ? ` has-touch-ui touch-${touch.layout} touch-${touch.orientation}` : ''}`} role="region" aria-label="City controls">
         <div className="hud-top-left">
           <IdentityChip identity={identity} webHref={homeHref} />
-          {cityConfig.dataMode === 'api' ? <span className="hud-chip warn">API mode: live city data unavailable</span> : null}
+          {data.status === 'loading' ? <span className="hud-chip warn">Loading public city data…</span> : null}
+          {data.status === 'error' ? <span className="hud-chip warn">Public city data unavailable</span> : null}
+          {data.unsupportedItems > 0 ? <span className="hud-chip warn">Some unsupported city items were hidden</span> : null}
         </div>
         {!interior ? <DistrictPill name={district ? getDistrict(district).name : 'Street'} event={!!district && eventDistricts.includes(district)} /> : null}
         <div className="hud-top-right">
-          <PresenceChip count={people.length} onClick={() => setOverlay({ kind: 'people' })} />
+          {CITY_API_MODE ? <span className="hud-chip">Live presence unavailable</span> : <PresenceChip count={people.length} onClick={() => setOverlay({ kind: 'people' })} />}
           <RoundButton label={`Notifications (${data.events.length} upcoming events)`} icon="bell" dot={data.events.length > 0} onClick={() => setOverlay({ kind: 'notifications' })} />
           <RoundButton label="Menu" icon="menu" onClick={() => setOverlay((o) => (o?.kind === 'menu' ? null : { kind: 'menu' }))} />
         </div>
@@ -395,7 +513,7 @@ export function App({ search: searchProp, webgl: webglProp }: { search?: string;
         <div className="hud-location" aria-live="polite">
           <span className="dot" aria-hidden="true" />
           <PinIcon />
-          {interior ? <span>Inside {PLACED_BUILDINGS.find((b) => b.id === interior.buildingId)?.name}</span> : <span>{district ? getDistrict(district).name : 'Street'}</span>}
+          {interior ? <span>Inside {cityBuildings.find((b) => b.id === interior.buildingId)?.name}</span> : <span>{district ? getDistrict(district).name : 'Street'}</span>}
           {interior && interior.kind !== 'apartment' ? <SimTag>people simulated</SimTag> : null}
         </div>
 
@@ -463,16 +581,38 @@ export function App({ search: searchProp, webgl: webglProp }: { search?: string;
         </p>
 
         {overlay?.kind === 'place' && overlay.target.kind === 'district' ? (
-          <DistrictPanel district={overlay.target.district} data={data} onClose={() => setOverlay(null)} onEnter={enterBuilding} />
+          <DistrictPanel
+            district={overlay.target.district}
+            data={data}
+            buildings={placedBuildings}
+            onClose={() => setOverlay(null)}
+            onEnter={enterBuilding}
+            onOpenOrganization={openOrganization}
+          />
         ) : null}
         {overlay?.kind === 'place' && overlay.target.kind === 'building' ? (
-          <BuildingPanel target={overlay.target} hq={hqFor(data, overlay.target.building.organizationId)} onClose={() => setOverlay(null)} onEnter={() => enterBuilding(overlay.target.id)} />
+          CITY_API_MODE ? (
+            <ApiBuildingPanel target={overlay.target} worldHq={hqFor(data, overlay.target.building.organizationId)} onClose={() => setOverlay(null)} onEnter={() => enterBuilding(overlay.target.id)} />
+          ) : (
+            <BuildingPanel target={overlay.target} hq={hqFor(data, overlay.target.building.organizationId)} onClose={() => setOverlay(null)} onEnter={() => enterBuilding(overlay.target.id)} />
+          )
         ) : null}
-        {overlay?.kind === 'station' && interior ? <StationPanel kind={interior.kind} station={overlay.station} hq={hq} identity={identity} onClose={() => setOverlay(null)} /> : null}
+        {overlay?.kind === 'station' && interior ? (
+          CITY_API_MODE ? (
+            <ApiStationPanel kind={interior.kind} station={overlay.station} organizationId={interior.organizationId ?? null} worldHq={hq} identity={identity} data={data} onClose={() => setOverlay(null)} />
+          ) : (
+            <StationPanel kind={interior.kind} station={overlay.station} hq={hq} identity={identity} data={data} onClose={() => setOverlay(null)} />
+          )
+        ) : null}
+        {overlay?.kind === 'organization' ? (
+          CITY_API_MODE ? (
+            <ApiOrganizationPanel organizationId={overlay.organizationId} worldHq={data.hqs.find((item) => item.organization.id === overlay.organizationId) ?? null} onClose={() => setOverlay(null)} />
+          ) : null
+        ) : null}
         {overlay?.kind === 'places' ? <PlacesPanel onClose={() => setOverlay(null)} onTravel={travel} onGames={() => openGame('games-hub')} /> : null}
-        {overlay?.kind === 'games-hub' ? <GamesHubPanel listings={gameListings} onSelect={(id) => openGame(id)} onClose={() => setOverlay(null)} /> : null}
+        {overlay?.kind === 'games-hub' ? <GamesHubPanel listings={gameListings} status={games.status} onSelect={(id) => openGame(id)} onClose={() => setOverlay(null)} /> : null}
         {overlay?.kind === 'game' ? (
-          <GamePanel id={overlay.id} listing={gameListings.find((l) => l.id === overlay.id)} onClose={() => setOverlay(null)} onAllGames={() => openGame('games-hub')} />
+          <GamePanel id={overlay.id} listing={gameListings.find((l) => l.id === overlay.id)} status={games.status} onClose={() => setOverlay(null)} onAllGames={() => openGame('games-hub')} />
         ) : null}
         {overlay?.kind === 'people' ? <PeoplePanel people={people} onClose={() => setOverlay(null)} /> : null}
         {overlay?.kind === 'settings' ? (
@@ -481,11 +621,11 @@ export function App({ search: searchProp, webgl: webglProp }: { search?: string;
         {overlay?.kind === 'help' ? <HelpPanel onClose={() => setOverlay(null)} /> : null}
         {overlay?.kind === 'map' && !interior ? (
           <Panel title="City map" subtitle={district ? `You are in ${getDistrict(district).name}` : 'Grooveli City'} onClose={() => setOverlay(null)} wide>
-            <CityMap variant="full" pos={pos} currentDistrict={district} onTravel={travel} onOpenBuilding={openBuildingFromMap} onOpenGames={() => openGame('games-hub')} />
+            <CityMap variant="full" pos={pos} currentDistrict={district} buildings={cityBuildings} onTravel={travel} onOpenBuilding={openBuildingFromMap} onOpenGames={() => openGame('games-hub')} />
           </Panel>
         ) : null}
         {overlay?.kind === 'markets' ? <MarketsPanel feed={marketFeed} onClose={() => setOverlay(null)} /> : null}
-        {overlay?.kind === 'notifications' ? <NotificationsPanel events={data.events} onClose={() => setOverlay(null)} /> : null}
+        {overlay?.kind === 'notifications' ? <NotificationsPanel data={data} onClose={() => setOverlay(null)} /> : null}
         {overlay?.kind === 'menu' ? (
           <MenuPanel
             onClose={() => setOverlay(null)}
@@ -495,18 +635,29 @@ export function App({ search: searchProp, webgl: webglProp }: { search?: string;
             onRotate={interior ? undefined : rotateView}
             onZoom={(dir) => setZoom((z) => (dir > 0 ? Math.min(CAMERA.maxZoom, z + 3) : Math.max(CAMERA.minZoom, z - 3)))}
             homeHref={homeHref}
+            notificationsHref={privateExperience ? webHref({ type: 'openNotifications' }, district) : undefined}
+            messagesHref={privateExperience ? webHref({ type: 'openMessages' }, district) : undefined}
+            accountHref={privateExperience ? webHref({ type: 'openAccount' }, district) : undefined}
             map={
               interior ? (
                 <p className="small muted">Leave the building to use the map.</p>
               ) : (
-                <CityMap pos={pos} currentDistrict={district} onTravel={travel} onOpenBuilding={openBuildingFromMap} onOpenGames={() => openGame('games-hub')} onExpand={() => setOverlay({ kind: 'map' })} />
+                <CityMap pos={pos} currentDistrict={district} buildings={cityBuildings} onTravel={travel} onOpenBuilding={openBuildingFromMap} onOpenGames={() => openGame('games-hub')} onExpand={() => setOverlay({ kind: 'map' })} />
               )
             }
           />
         ) : null}
 
         <div className="hud-footer small">
-          Demo city · synthetic data · people are <SimTag>simulated</SimTag> · {DISTRICTS.length} places
+          {data.source === 'api' ? (
+            <>Public city data · backend-authoritative jobs and events · {DISTRICTS.length} places</>
+          ) : data.source === 'pending' ? (
+            <>Public city data is {data.status === 'error' ? 'unavailable' : 'loading'} · static city remains available · {DISTRICTS.length} places</>
+          ) : (
+            <>
+              Demo city · synthetic data · people are <SimTag>simulated</SimTag> · {DISTRICTS.length} places
+            </>
+          )}
         </div>
       </div>
       {sceneTx.state ? <SceneTransition t={sceneTx.state} reducedMotion={settings.reducedMotion} /> : null}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 
 interface FieldProps {
   label: ReactNode;
@@ -152,5 +152,41 @@ export function ChoiceChips<T extends string>({
         ))}
       </div>
     </fieldset>
+  );
+}
+
+/**
+ * Password input with a show/hide toggle. The value never leaves the field
+ * except through the form's submit handler; it is not logged or persisted.
+ */
+export function PasswordField({ label, hint, error, required, ...rest }: FieldProps & Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+  const ids = useFieldIds();
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="field">
+      <label htmlFor={ids.id}>
+        {label}
+        {required ? <span aria-hidden="true"> *</span> : null}
+      </label>
+      <div className="password-input">
+        <input
+          id={ids.id}
+          className="input"
+          type={visible ? 'text' : 'password'}
+          required={required}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(hint, error, ids)}
+          autoCapitalize="none"
+          spellCheck={false}
+          {...rest}
+        />
+        <button type="button" className="btn btn-sm btn-ghost password-toggle" onClick={() => setVisible((v) => !v)} aria-pressed={visible} aria-controls={ids.id}>
+          {visible ? 'Hide' : 'Show'}
+          <span className="sr-only"> password</span>
+        </button>
+      </div>
+      {hint ? <span id={ids.hintId} className="hint">{hint}</span> : null}
+      {error ? <span id={ids.errorId} className="error" role="alert">{error}</span> : null}
+    </div>
   );
 }

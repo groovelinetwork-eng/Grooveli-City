@@ -4,11 +4,13 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { DISTRICTS } from '@grooveli/frontend-domain';
 import { useDemoStore } from '@/lib/store/store';
+import { config } from '@/lib/config';
+import { ApiCompanies } from '@/components/jobs/api-job-views';
 import { Badge, EmptyState, PageHeader } from '@/components/ui/primitives';
 import { OrgLogo } from '@/components/ui/avatar';
 import { SelectField, TextField } from '@/components/ui/form';
 
-export default function CompaniesPage() {
+function DemoCompanies() {
   const orgs = useDemoStore((s) => s.organizations);
   const jobs = useDemoStore((s) => s.jobs);
   const [q, setQ] = useState('');
@@ -60,4 +62,8 @@ export default function CompaniesPage() {
       )}
     </div>
   );
+}
+
+export default function CompaniesPage() {
+  return config.dataMode === 'api' ? <ApiCompanies /> : <DemoCompanies />;
 }

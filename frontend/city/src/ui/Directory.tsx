@@ -1,15 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DISTRICTS, type DistrictId } from '@grooveli/frontend-domain/public';
 import { cityConfig } from '../app/config';
 import { webHref } from '../app/settings';
 import { stationsFor, type InteriorKind, type Station } from '../app/interiors';
 import type { CityIdentity } from '../services/identity';
 import type { WorldData } from '../services/world-data';
-import { PLACED_BUILDINGS } from '../world/layout';
-import { DistrictPanel, StationPanel, hqFor } from './panels';
+import type { PlacedBuilding } from '../world/layout';
+import { DistrictPanel, OrganizationPanel, StationPanel, hqFor } from './panels';
+import { ApiOrganizationPanel, ApiStationPanel } from './ApiPanels';
 import { SimTag } from './Panel';
 import { GamePanel, GamesHubPanel } from './GamesPanels';
-import { useGameListings } from '../app/useGames';
+import type { GameListing } from '../services/games';
 import type { GameId } from '../world/gamesZone';
 
 /**
@@ -20,25 +21,41 @@ import type { GameId } from '../world/gamesZone';
 export function Directory({
   identity,
   data,
+  gameData,
+  buildings,
   reason,
   initialDistrict,
+  initialOrganizationId,
   onTry3d,
 }: {
   identity: CityIdentity;
   data: WorldData;
+  gameData: { listings: GameListing[]; status: 'loading' | 'error' | 'ready' };
+  buildings: PlacedBuilding[];
   reason: string;
   initialDistrict: DistrictId | null;
+  initialOrganizationId: string | null;
   onTry3d?: () => void;
 }) {
   const [district, setDistrict] = useState<DistrictId>(initialDistrict ?? 'plaza');
   const [room, setRoom] = useState<{ kind: InteriorKind; orgId?: string; station: Station | null } | null>(null);
-  const [games, setGames] = useState<GameId | 'hub' | null>(null);
-  const listings = useGameListings();
+  const [selectedGame, setSelectedGame] = useState<GameId | 'hub' | null>(null);
+  const [selectedOrganizationId, setSelectedOrganizationId] = useState<string | null>(null);
+  const listings = gameData.listings;
+  const gameStatus = gameData.status;
+  useEffect(() => {
+    if (!initialOrganizationId) return;
+    const hq = data.hqs.find((item) => item.organization.id === initialOrganizationId);
+    if (!hq) return;
+    setDistrict(hq.organization.district);
+    setSelectedOrganizationId(initialOrganizationId);
+  }, [initialOrganizationId, data.hqs]);
   const enter = (buildingId: string) => {
-    const b = PLACED_BUILDINGS.find((x) => x.id === buildingId);
-    if (!b) return;
+    const b = buildings.find((x) => x.id === buildingId);
+    if (!b || !b.enterable || b.decor) return;
     const kind: InteriorKind = b.district === 'apartment' ? 'apartment' : b.district === 'ai-center' ? 'ai-center' : 'hq';
     setRoom({ kind, orgId: b.organizationId, station: null });
+    setSelectedOrganizationId(null);
   };
   return (
     <div className="directory">
@@ -46,7 +63,7 @@ export function Directory({
         <h1>Grooveli City — directory view</h1>
         <p role="status">{reason}</p>
         <p className="small">
-          Signed in as {identity.displayName}. <a href={cityConfig.webUrl}>Back to Grooveli web</a>
+          {identity.source === 'session' ? `Signed in as ${identity.displayName}.` : `${identity.displayName}.`} <a href={cityConfig.webUrl}>Back to Grooveli web</a>
           {onTry3d ? (
             <>
               {' '}
@@ -71,7 +88,8 @@ export function Directory({
                   onClick={() => {
                     setDistrict(d.id);
                     setRoom(null);
-                    setGames(null);
+                    setSelectedGame(null);
+                    setSelectedOrganizationId(null);
                   }}
                 >
                   {d.name}
@@ -86,6 +104,19 @@ export function Directory({
               <button type="button" className="link-btn" onClick={() => setRoom(null)}>
                 ← Leave building
               </button>
+              {room.orgId ? (
+                <section className="card stack">
+                  <h2>{hqFor(data, room.orgId)?.organization.name ?? 'Company headquarters'} HQ</h2>
+                  {hqFor(data, room.orgId) ? (
+                    <a
+                      className="city-btn"
+                      href={webHref({ type: 'viewOrganization', organizationId: room.orgId })}
+                    >
+                      Company profile
+                    </a>
+                  ) : null}
+                </section>
+              ) : null}
               <ul className="list" aria-label="Things in this room">
                 {stationsFor(room.kind).map((s) => (
                   <li key={s.id}>
@@ -96,26 +127,55 @@ export function Directory({
                 ))}
               </ul>
               {room.station ? (
-                <StationPanel kind={room.kind} station={room.station} hq={hqFor(data, room.orgId)} identity={identity} onClose={() => setRoom({ ...room, station: null })} />
+                data.source === 'api' ? (
+                  <ApiStationPanel kind={room.kind} station={room.station} organizationId={room.orgId ?? null} worldHq={hqFor(data, room.orgId)} identity={identity} data={data} onClose={() => setRoom({ ...room, station: null })} />
+                ) : (
+                  <StationPanel kind={room.kind} station={room.station} hq={hqFor(data, room.orgId)} identity={identity} data={data} onClose={() => setRoom({ ...room, station: null })} />
+                )
               ) : null}
             </div>
-          ) : games === 'hub' ? (
-            <GamesHubPanel listings={listings} onSelect={(id) => setGames(id)} onClose={() => setGames(null)} />
-          ) : games ? (
-            <GamePanel id={games} listing={listings.find((l) => l.id === games)} onClose={() => setGames(null)} onAllGames={() => setGames('hub')} />
+          ) : selectedOrganizationId ? (
+            data.source === 'api' ? (
+              <ApiOrganizationPanel
+                organizationId={selectedOrganizationId}
+                worldHq={data.hqs.find((item) => item.organization.id === selectedOrganizationId) ?? null}
+                onClose={() => setSelectedOrganizationId(null)}
+              />
+            ) : (
+              <OrganizationPanel
+                hq={data.hqs.find((item) => item.organization.id === selectedOrganizationId) ?? null}
+                queryStatus="ready"
+                onClose={() => setSelectedOrganizationId(null)}
+              />
+            )
+          ) : selectedGame === 'hub' ? (
+            <GamesHubPanel listings={listings} status={gameStatus} onSelect={(id) => setSelectedGame(id)} onClose={() => setSelectedGame(null)} />
+          ) : selectedGame ? (
+            <GamePanel id={selectedGame} listing={listings.find((l) => l.id === selectedGame)} status={gameStatus} onClose={() => setSelectedGame(null)} onAllGames={() => setSelectedGame('hub')} />
           ) : (
             <>
-              <DistrictPanel district={district} data={data} onClose={() => setDistrict('plaza')} onEnter={enter} />
+              <DistrictPanel
+                district={district}
+                data={data}
+                buildings={buildings}
+                onClose={() => setDistrict('plaza')}
+                onEnter={enter}
+                onOpenOrganization={(organizationId) => {
+                  setSelectedOrganizationId(organizationId);
+                  setDistrict(data.hqs.find((item) => item.organization.id === organizationId)?.organization.district ?? district);
+                  setRoom(null);
+                }}
+              />
               {district === 'plaza' ? (
-                <button type="button" className="city-btn" onClick={() => setGames('hub')} style={{ borderLeft: '4px solid #a78bfa' }}>
-                  🎮 Grooveli Games Hub <span className="muted small">— 5 games coming soon</span>
+                <button type="button" className="city-btn" onClick={() => setSelectedGame('hub')} style={{ borderLeft: '4px solid #a78bfa' }}>
+                  🎮 Grooveli Games Hub <span className="muted small">— {gameStatus === 'error' ? 'availability unavailable' : gameStatus === 'loading' ? 'checking availability' : '5 games coming soon'}</span>
                 </button>
               ) : null}
             </>
           )}
           <p className="small muted">
-            Also available: <a href={webHref({ type: 'browseJobs' })}>all jobs</a> · <a href={`${cityConfig.webUrl}/city-directory`}>web city directory</a>. People in the
-            city are <SimTag>simulated</SimTag>.
+            Also available: <a href={webHref({ type: 'browseJobs' })}>all jobs</a> · <a href={`${cityConfig.webUrl}/city-directory`}>web city directory</a>.{' '}
+            {data.source === 'api' ? 'Live presence is not supported in this city yet.' : <>People in the city are <SimTag>simulated</SimTag>.</>}
           </p>
         </main>
       </div>

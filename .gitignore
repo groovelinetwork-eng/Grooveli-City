@@ -7,6 +7,8 @@ dist/
 out/
 #Docs and Markdown files
 docs/
+# Exception: frontend engineering docs (integration architecture, inventory, reports) are version-controlled.
+!/frontend/docs/
 claude.md
 source_documents
 references

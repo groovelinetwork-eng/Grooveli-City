@@ -12,7 +12,8 @@ import {
   type WorkMode,
 } from '@grooveli/frontend-domain';
 import { useDemoStore } from '@/lib/store/store';
-import { getService } from '@/lib/services';
+import { useProfileSource, type EditableProfile, type ProfileSource } from '@/lib/profile-source';
+import { ProfileSourceState } from '@/components/profile/profile-source-state';
 import { useAction } from '@/lib/hooks/use-action';
 import { useCityHref } from '@/lib/city-link';
 import { Wizard } from '@/components/wizard';
@@ -32,16 +33,20 @@ const ORIENTATIONS: { value: ProfessionalOrientation; label: string; hint: strin
 const MAX_PHOTO_BYTES = 300 * 1024;
 
 export default function CandidateOnboardingPage() {
+  const src = useProfileSource();
+  return src.profile ? <CandidateOnboarding src={src} initial={src.profile} /> : <ProfileSourceState src={src} />;
+}
+
+function CandidateOnboarding({ src, initial }: { src: ProfileSource; initial: EditableProfile }) {
   const persona = useDemoStore((s) => s.session?.personaId);
-  const initial = useDemoStore((s) => s.candidate);
-  const [p, setP] = useState<CandidateProfile>(() => ({ ...initial, personality: initial.personality ?? DEFAULT_PERSONALITY }));
+  const [p, setP] = useState<EditableProfile>(() => ({ ...initial, personality: initial.personality ?? DEFAULT_PERSONALITY }));
   const [shareTraits, setShareTraits] = useState(initial.personality !== null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
-  const set = <K extends keyof CandidateProfile>(k: K, v: CandidateProfile[K]) => setP((cur) => ({ ...cur, [k]: v }));
+  const set = <K extends keyof EditableProfile>(k: K, v: EditableProfile[K]) => setP((cur) => ({ ...cur, [k]: v }));
   const setPref = <K extends keyof CandidateProfile['preferences']>(k: K, v: CandidateProfile['preferences'][K]) =>
     setP((cur) => ({ ...cur, preferences: { ...cur.preferences, [k]: v } }));
-  const finish = useAction((profile: CandidateProfile) => getService().candidate.completeOnboarding(profile), {
+  const finish = useAction((profile: EditableProfile) => src.completeOnboarding(profile), {
     success: (r) => `Profile created${r.xp.award ? ` · +${r.xp.award} XP` : ''}`,
   });
   const cityHref = useCityHref({ district: 'apartment' });
@@ -51,6 +56,22 @@ export default function CandidateOnboardingPage() {
       <InfoNotice>
         Candidate onboarding is for individual accounts. <Link href="/login?switch=1">Switch to the candidate persona</Link> or{' '}
         <Link href="/onboarding/organization">set up an organisation</Link>.
+      </InfoNotice>
+    );
+  }
+
+  if (done && src.mode === 'api' && !src.onboardingComplete) {
+    return (
+      <InfoNotice tone="error">
+        Your profile was saved, but we couldn&apos;t confirm that setup is complete. <Link href="/app/profile">Check your profile</Link> or refresh this page.
+      </InfoNotice>
+    );
+  }
+
+  if (!done && src.mode === 'api' && src.onboardingComplete) {
+    return (
+      <InfoNotice>
+        Your profile is already set up. <Link href="/app/profile">Edit your profile</Link> or <Link href="/app">go to your dashboard</Link>.
       </InfoNotice>
     );
   }
@@ -89,7 +110,7 @@ export default function CandidateOnboardingPage() {
         <h1>Set up your Grooveli identity</h1>
         <p className="muted">About five minutes. You can change everything later.</p>
       </header>
-      <MockNotice title="Stored in this browser only">Your profile is demo data kept in local storage. Nothing is uploaded.</MockNotice>
+      {src.mode === 'mock' ? <MockNotice title="Stored in this browser only">Your profile is demo data kept in local storage. Nothing is uploaded.</MockNotice> : null}
       <Wizard
         label="Candidate onboarding"
         finishLabel="Create my profile"
@@ -274,6 +295,9 @@ export default function CandidateOnboardingPage() {
                     )
                   }
                 />
+                {src.mode === 'api' ? (
+                  <p className="small muted">You can upload your CV (PDF or Word) on the CV page once setup is complete.</p>
+                ) : (
                 <div className="field">
                   <label htmlFor="cv-file">Attach CV (optional)</label>
                   <input
@@ -288,6 +312,7 @@ export default function CandidateOnboardingPage() {
                   <span className="hint">Only the file name and size are recorded — the file is not uploaded or read.</span>
                   {p.cvFile ? <Badge tone="success">Attached: {p.cvFile.name}</Badge> : null}
                 </div>
+                )}
                 <SelectField
                   label="Profile visibility"
                   value={p.visibility}

@@ -2,8 +2,9 @@
 
 import { useState } from 'react';
 import { formatDateTime, type CandidateProfile, type EducationEntry, type ExperienceEntry } from '@grooveli/frontend-domain';
-import { useDemoStore } from '@/lib/store/store';
-import { getService } from '@/lib/services';
+import { useProfileSource, type EditableProfile, type ProfileSource } from '@/lib/profile-source';
+import { ProfileSourceState } from '@/components/profile/profile-source-state';
+import { config } from '@/lib/config';
 import { useAction } from '@/lib/hooks/use-action';
 import { Badge, Button, Card, MockNotice, PageHeader } from '@/components/ui/primitives';
 import { TextArea, TextField } from '@/components/ui/form';
@@ -11,16 +12,21 @@ import { TextArea, TextField } from '@/components/ui/form';
 const newId = (p: string) => `${p}-${Date.now().toString(36)}`;
 
 export default function CvPage() {
-  const saved = useDemoStore((s) => s.candidate);
+  const src = useProfileSource();
+  return src.profile ? <CvEditor src={src} saved={src.profile} /> : <ProfileSourceState src={src} />;
+}
+
+function CvEditor({ src, saved }: { src: ProfileSource; saved: EditableProfile }) {
   const [exp, setExp] = useState<ExperienceEntry[]>(saved.experience);
   const [edu, setEdu] = useState<EducationEntry[]>(saved.education);
   const [certs, setCerts] = useState(saved.certifications.join(', '));
   const [summary, setSummary] = useState(saved.summary);
-  const save = useAction((patch: Partial<CandidateProfile>) => getService().candidate.updateProfile(patch), { success: 'CV saved' });
-  const attach = useAction((m: { name: string; sizeKb: number }) => getService().candidate.attachCv(m), {
-    success: (r) => (r.xp.award ? `CV attached · +${r.xp.award} XP` : 'CV replaced'),
+  const save = useAction((patch: Partial<CandidateProfile>) => src.updateProfile(patch), { success: 'CV saved' });
+  const attach = useAction((file: File) => src.cv.attach(file), {
+    success: (r) => (r.xp.award ? `CV attached · +${r.xp.award} XP` : src.mode === 'api' ? 'CV uploaded' : 'CV replaced'),
   });
-  const remove = useAction(() => getService().candidate.removeCv(), { success: 'CV removed' });
+  const remove = useAction(() => src.cv.remove(), { success: 'CV removed' });
+  const download = useAction(() => src.cv.download?.() ?? Promise.resolve());
   const [fileError, setFileError] = useState<string | null>(null);
   const invalid = exp.some((e) => !e.title.trim() || !e.company.trim()) || edu.some((e) => !e.school.trim());
 
@@ -53,15 +59,26 @@ export default function CvPage() {
       <div className="grid-2">
         <div className="stack">
           <Card title="CV file">
-            <MockNotice title="Local only">Only the file name and size are recorded. The file is not read, uploaded or parsed.</MockNotice>
+            {src.mode === 'mock' ? (
+              <MockNotice title="Local only">Only the file name and size are recorded. The file is not read, uploaded or parsed.</MockNotice>
+            ) : (
+              <p className="small muted">PDF or Word (.docx), up to {(config.cvUploadMaxBytes / (1024 * 1024)).toFixed(1).replace(/.0$/, '')} MB. Only you and employers you apply to can access it.</p>
+            )}
             {saved.cvFile ? (
               <div className="row-between" style={{ marginTop: 10 }}>
                 <span>
                   📄 {saved.cvFile.name} <span className="small muted">({saved.cvFile.sizeKb} KB · {formatDateTime(saved.cvFile.addedAt)})</span>
                 </span>
-                <Button size="sm" variant="danger" onClick={() => remove.run()}>
-                  Remove
-                </Button>
+                <span className="row">
+                  {src.cv.download ? (
+                    <Button size="sm" pending={download.pending} onClick={() => download.run()}>
+                      Download
+                    </Button>
+                  ) : null}
+                  <Button size="sm" variant="danger" pending={remove.pending} disabled={attach.pending} onClick={() => remove.run()}>
+                    Remove
+                  </Button>
+                </span>
               </div>
             ) : null}
             <div className="field" style={{ marginTop: 10 }}>
@@ -69,16 +86,23 @@ export default function CvPage() {
               <input
                 id="cv-upload"
                 type="file"
-                accept=".pdf,.doc,.docx"
+                accept={src.cv.accept}
+                disabled={attach.pending || remove.pending}
                 onChange={(e) => {
-                  const f = e.target.files?.[0];
+                  const input = e.target;
+                  const f = input.files?.[0];
                   setFileError(null);
                   if (!f) return;
-                  if (f.size > 5 * 1024 * 1024) return setFileError('Files must be under 5 MB.');
-                  void attach.run({ name: f.name, sizeKb: Math.round(f.size / 1024) });
+                  const problem = src.cv.validate(f);
+                  if (problem) {
+                    input.value = '';
+                    return setFileError(problem);
+                  }
+                  void attach.run(f).finally(() => (input.value = ''));
                 }}
               />
               {fileError ? <span className="error" role="alert">{fileError}</span> : null}
+              {attach.pending ? <span className="small muted" role="status">Uploading…</span> : null}
             </div>
           </Card>
           <Card title="Summary">

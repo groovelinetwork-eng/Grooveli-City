@@ -9,6 +9,7 @@ import {
   type CityBridgePayload,
   type DistrictId,
 } from '@grooveli/frontend-domain/public';
+import type { CityVisitor } from '@grooveli/frontend-domain/api';
 
 export interface CityIdentity {
   displayName: string;
@@ -16,7 +17,8 @@ export interface CityIdentity {
   /** 0..1 progress to the next level when the web app supplied it; never invented. */
   levelProgress: number | null;
   avatar: AvatarConfig;
-  source: 'bridge' | 'url' | 'guest';
+  /** session = API mode; unavailable means the backend could not establish identity. */
+  source: 'bridge' | 'url' | 'guest' | 'session' | 'checking' | 'unavailable';
 }
 
 export interface CityLaunchParams {
@@ -58,4 +60,29 @@ export function resolveIdentity(search: string, bridge: CityBridgePayload | null
   }
   if (urlAvatar) return { displayName: 'Explorer', level: null, levelProgress: null, avatar: urlAvatar, source: 'url' };
   return { displayName: 'Guest', level: null, levelProgress: null, avatar: DEFAULT_AVATAR, source: 'guest' };
+}
+
+/**
+ * API mode: identity comes only from the backend session via GET /city/me
+ * (public-safe: name, level, avatar). URL avatar codes and the demo bridge are
+ * ignored. While the check is in flight the visitor is shown as "checking";
+ * only a successful null response establishes a guest.
+ */
+export function identityFromVisitor(visitor: CityVisitor | null | undefined, state: 'pending' | 'success' | 'error', error?: unknown): CityIdentity {
+  if (state === 'pending') return { displayName: 'Checking sign-in…', level: null, levelProgress: null, avatar: DEFAULT_AVATAR, source: 'checking' };
+  if (state === 'error' || error) return { displayName: 'Sign-in unavailable', level: null, levelProgress: null, avatar: DEFAULT_AVATAR, source: 'unavailable' };
+  if (!visitor) return { displayName: 'Guest', level: null, levelProgress: null, avatar: DEFAULT_AVATAR, source: 'guest' };
+  return { displayName: visitor.displayName, level: visitor.level, levelProgress: visitor.levelProgress, avatar: visitor.avatar, source: 'session' };
+}
+
+/** Web sign-in returns to this allowlisted place without forwarding arbitrary query parameters. */
+export function citySignInHref(webUrl: string, search: string): string {
+  const launch = parseLaunchParams(search);
+  const params = new URLSearchParams();
+  if (launch.district) params.set('district', launch.district);
+  if (launch.organizationId) params.set('org', launch.organizationId);
+  if (launch.forceDirectory) params.set('renderer', '2d');
+  const query = params.size ? `?${params.toString()}` : '';
+  const back = `/city/${query}`;
+  return `${webUrl.replace(/\/$/, '')}/login?next=${encodeURIComponent(back)}`;
 }

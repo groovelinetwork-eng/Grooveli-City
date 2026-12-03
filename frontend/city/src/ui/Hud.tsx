@@ -5,6 +5,15 @@ import type { CityIdentity } from '../services/identity';
 /** Reference top-left card: avatar disc, name, level and (only when supplied) progress to next level. */
 export function IdentityChip({ identity, webHref }: { identity: CityIdentity; webHref: string }) {
   const pct = identity.levelProgress != null ? Math.round(identity.levelProgress * 100) : null;
+  const levelLabel = identity.source === 'guest'
+    ? 'Guest'
+    : identity.source === 'checking'
+      ? 'Checking…'
+      : identity.source === 'unavailable'
+        ? 'Identity unavailable'
+        : identity.level
+          ? `Lv ${identity.level}`
+          : 'Explorer';
   return (
     <a className="hud-identity" href={webHref} aria-label={`${identity.displayName}${identity.level ? `, career level ${identity.level}` : ''}${pct != null ? `, ${pct}% to next level` : ''}. Open Grooveli web.`}>
       <span className="avatar-badge" aria-hidden="true">
@@ -13,7 +22,7 @@ export function IdentityChip({ identity, webHref }: { identity: CityIdentity; we
       <span className="identity-text">
         <strong>{identity.displayName}</strong>
         <span className="identity-level">
-          <span>{identity.level ? `Lv ${identity.level}` : identity.source === 'guest' ? 'Guest' : 'Explorer'}</span>
+          <span>{levelLabel}</span>
           {pct != null ? (
             <span className="xp-bar" aria-hidden="true">
               <span style={{ width: `${pct}%` }} />

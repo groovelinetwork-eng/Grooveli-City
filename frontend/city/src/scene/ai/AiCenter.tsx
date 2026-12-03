@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { ContactShadows, PerspectiveCamera } from '@react-three/drei';
+import { PerspectiveCamera } from '@react-three/drei';
+import { ContactShadows } from '../interior/ContactShadows';
 import * as THREE from 'three';
 import { SKILL_CHALLENGES, type AvatarConfig } from '@grooveli/frontend-domain/public';
 import { Avatar } from '../Avatar';
 import type { LabelPortal } from '../labels';
 import type { InputState } from '../Player';
 import { AI_CENTER_STATIONS, type Station } from '../../app/interiors';
+import { CITY_CAREER_FIXTURES_PENDING, PENDING_SCREEN_TEXT } from '../../app/liveData';
 import {
   AI,
   AI_ANCHORS,
@@ -145,7 +147,8 @@ export function AiCenter({ avatar, visitor, input, zoom, labels, reducedMotion, 
     [m],
   );
   const T = useMemo(() => {
-    const skills = SKILL_CHALLENGES.map((c) => c.skill);
+    const skills = CITY_CAREER_FIXTURES_PENDING ? ['Skills', 'Practice', 'Assess', 'Certify'] : SKILL_CHALLENGES.map((c) => c.skill);
+    const challengeRows = CITY_CAREER_FIXTURES_PENDING ? [PENDING_SCREEN_TEXT] : SKILL_CHALLENGES.slice(0, 5).map((c) => `${c.title} · +${c.xp} XP`);
     return {
       intel: intelligenceWallTexture(visitor),
       pods: [
@@ -157,7 +160,7 @@ export function AiCenter({ avatar, visitor, input, zoom, labels, reducedMotion, 
       welcome: listScreenTexture('Welcome', ['AI career assistant', 'Consultation pods', 'Skills lab', 'Interview practice', 'Career pathways'], '#38bdf8', undefined, 512, 720),
       info: listScreenTexture('AI Career Center', ['Career guidance', 'CV & profile help', 'Skills & learning', 'Interview practice', 'Career pathways'], '#a78bfa', 'Rule-based assistant · no live AI', 512, 1024),
       assess: listScreenTexture('Skills assessment', skills.slice(0, 6), '#a855f7', 'Start in Grooveli web', 512, 720),
-      labWall: listScreenTexture('Skill challenges', SKILL_CHALLENGES.slice(0, 5).map((c) => `${c.title} · +${c.xp} XP`), '#22d3ee', 'Public challenges · progress is tracked in Grooveli web', 1400, 560),
+      labWall: listScreenTexture('Skill challenges', challengeRows, '#22d3ee', 'Public challenges · progress is tracked in Grooveli web', 1400, 560),
       labPaths: listScreenTexture('Learning pathways', ['Foundations', 'Practice', 'Certify'], '#34d399', undefined, 840, 400),
       certs: skills.slice(0, 4).map((s, i) => certTexture(s, ['#22d3ee', '#a78bfa', '#34d399', '#f59e0b'][i]!)),
       interview: interviewScreenTexture(),

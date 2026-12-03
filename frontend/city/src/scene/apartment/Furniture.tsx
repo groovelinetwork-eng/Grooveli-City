@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import type { ApartmentMaterials } from './materials';
 import { roundedBoxGeometry } from '../interior/roundedBox';
@@ -39,6 +39,8 @@ export function Cyl({ r, h, at, mat, rTop, seg = 20, rot }: { r: number; h: numb
 
 export function Lathe({ points, at, mat, seg = 32, scale }: { points: [number, number][]; at: V3; mat: THREE.Material; seg?: number; scale?: V3 }) {
   const geo = useMemo(() => new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), seg), [points, seg]);
+  // Passed as a prop, so React Three Fiber does not dispose it: release it when it changes or the room unmounts.
+  useEffect(() => () => geo.dispose(), [geo]);
   return <mesh geometry={geo} position={at} scale={scale} material={mat} castShadow receiveShadow />;
 }
 

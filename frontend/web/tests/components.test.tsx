@@ -17,6 +17,7 @@ import { Wizard } from '@/components/wizard';
 import { DataTable, Tabs } from '@/components/ui/widgets';
 import { ToastProvider } from '@/components/ui/toast';
 import { ChoiceChips } from '@/components/ui/form';
+import { AppShell } from '@/components/shell/app-shell';
 
 beforeEach(() => {
   useDemoStore.setState(createInitialState(), true);
@@ -151,5 +152,25 @@ describe('accessible widgets', () => {
     expect(screen.getByRole('group', { name: 'Mode' })).toBeInTheDocument();
     await act(async () => userEvent.click(screen.getByRole('checkbox', { name: 'Hybrid' })));
     expect(onChange).toHaveBeenCalledWith(['remote', 'hybrid']);
+  });
+});
+
+describe('AppShell mobile navigation drawer', () => {
+  it('moves focus into the drawer, closes on Escape and returns focus to the toggle', async () => {
+    const user = userEvent.setup();
+    render(
+      <AppShell nav={[{ title: 'Workspace', items: [{ href: '/org', label: 'Overview', icon: '🏠' }] }]} areaLabel="Kestrel workspace">
+        <p>page</p>
+      </AppShell>,
+    );
+    const toggle = screen.getByRole('button', { name: 'Open navigation' });
+    expect(toggle).toHaveAttribute('aria-controls', 'app-sidebar');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById('app-sidebar')).toContainElement(document.activeElement as HTMLElement);
+    await user.keyboard('{Escape}');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveFocus();
   });
 });

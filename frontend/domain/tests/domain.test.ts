@@ -189,6 +189,8 @@ describe('navigation', () => {
     expect(intentToPath({ type: 'openOrgArea', organizationId: 'kestrel-systems', area: 'analytics' })).toBe('/org/analytics?org=kestrel-systems');
     expect(intentToPath({ type: 'openSkills' })).toBe('/app/skills');
     expect(intentToPath({ type: 'openInterviews' })).toBe('/app/interviews');
+    expect(intentToPath({ type: 'openMessages' })).toBe('/social/messages');
+    expect(intentToPath({ type: 'openAccount' })).toBe('/account');
   });
   it('rejects unknown organisation areas', () => {
     expect(() => intentToPath({ type: 'openOrgArea', organizationId: 'kestrel-systems', area: '../admin' as never })).toThrow();

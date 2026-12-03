@@ -14,6 +14,8 @@ import { Badge, Button, Card, EmptyState, InfoNotice, MockNotice, PageHeader } f
 import { SelectField, TextField } from '@/components/ui/form';
 import { AvatarFigure } from '@/components/ui/avatar';
 import { EnterCityButton } from '@/components/enter-city-button';
+import { config } from '@/lib/config';
+import { ApiSelfService } from '@/components/hr/api-self-service';
 
 function LeaveRequestForm({ employeeId }: { employeeId: string }) {
   const [type, setType] = useState<LeaveType>('annual');
@@ -223,9 +225,5 @@ function SelfService() {
 }
 
 export default function MyWorkplacePage() {
-  return (
-    <OrgGate permission="self.service">
-      <SelfService />
-    </OrgGate>
-  );
+  return <OrgGate permission="self.service">{config.dataMode === 'api' ? <ApiSelfService /> : <SelfService />}</OrgGate>;
 }

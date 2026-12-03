@@ -2,10 +2,10 @@
 
 import { useState } from 'react';
 import { formatDate, type Policy } from '@grooveli/frontend-domain';
-import { useDemoStore } from '@/lib/store/store';
-import { useActiveOrg, useCan } from '@/lib/store/selectors';
-import { useOrgEmployees } from '@/lib/store/org-hooks';
-import { getService } from '@/lib/services';
+import { useOrgSource } from '@/lib/org-source';
+import { useHrCan, useHrEmployees, useHrOps, useHrPolicies } from '@/lib/hr-source';
+import { config } from '@/lib/config';
+import { HrReady } from '@/components/hr/hr-state';
 import { useAction } from '@/lib/hooks/use-action';
 import { OrgGate } from '@/components/shell/org-guard';
 import { Badge, Button, Card, EmptyState, PageHeader, ProgressBar } from '@/components/ui/primitives';
@@ -14,15 +14,28 @@ import { Dialog } from '@/components/ui/widgets';
 
 type Draft = { id?: string; title: string; category: Policy['category']; body: string };
 
+const API = config.dataMode === 'api';
+
 function Policies() {
-  const { organization, workspace } = useActiveOrg();
-  const headcount = useOrgEmployees().length;
-  const acks = useDemoStore((s) => s.policyAcks);
-  const canManage = useCan('hr.policies.manage');
+  const list = useHrPolicies();
+  return (
+    <HrReady lists={[list]}>
+      <PolicyCards list={list} />
+    </HrReady>
+  );
+}
+
+function PolicyCards({ list }: { list: ReturnType<typeof useHrPolicies> }) {
+  const { organization } = useOrgSource();
+  const people = useHrEmployees();
+  const headcount = people.complete ? people.items.length : 0;
+  const canManage = useHrCan('hr.policies.manage');
+  const ops = useHrOps();
+  const archive = useAction((id: string) => ops.archivePolicy!(id), { success: 'Policy archived' });
   const [draft, setDraft] = useState<Draft | null>(null);
-  const save = useAction((d: Draft) => getService().hr.savePolicy(organization!.id, d), { success: 'Policy saved' });
-  const ack = useAction((id: string) => getService().hr.acknowledgePolicy(id), { success: 'Acknowledged' });
-  const policies = workspace?.policies ?? [];
+  const save = useAction((d: Draft) => ops.savePolicy(organization!.id, d), { success: 'Policy saved' });
+  const ack = useAction((id: string) => ops.acknowledgePolicy(id), { success: 'Acknowledged' });
+  const policies = list.items;
   return (
     <>
       <PageHeader
@@ -36,22 +49,27 @@ function Policies() {
         <div className="grid" style={{ ['--min' as string]: '320px' }}>
           {policies.map((p) => (
             <Card key={p.id} as="article" title={<h2 style={{ fontSize: '1.05rem' }}>{p.title}</h2>} actions={<Badge>{p.category}</Badge>}>
-              <p className="small">{p.body}</p>
+              <p className="small" style={{ whiteSpace: 'pre-wrap' }}>{p.body}</p>
               <p className="small muted" style={{ marginTop: 8 }}>
-                Updated {formatDate(p.updatedAt)} · {p.acknowledgements}/{headcount} acknowledged
+                Updated {formatDate(p.updatedAt)} · {p.acknowledgements}{headcount ? `/${headcount}` : ''} acknowledged
               </p>
-              <ProgressBar value={p.acknowledgements} max={headcount} label={`${p.title} acknowledgement rate`} />
+              {headcount ? <ProgressBar value={p.acknowledgements} max={headcount} label={`${p.title} acknowledgement rate`} /> : null}
               <div className="row" style={{ marginTop: 10 }}>
-                {acks.includes(p.id) ? (
+                {list.acknowledged(p.id) === true ? (
                   <Badge tone="success">You acknowledged</Badge>
-                ) : (
-                  <Button size="sm" onClick={() => ack.run(p.id)}>
-                    Acknowledge
+                ) : list.acknowledged(p.id) === false ? (
+                  <Button size="sm" disabled={ack.pending} onClick={() => ack.run(p.id)}>
+                    I have read this
                   </Button>
-                )}
+                ) : null}
                 {canManage ? (
                   <Button size="sm" variant="ghost" onClick={() => setDraft({ id: p.id, title: p.title, category: p.category, body: p.body })}>
                     Edit
+                  </Button>
+                ) : null}
+                {canManage && API ? (
+                  <Button size="sm" variant="ghost" disabled={archive.pending} onClick={() => window.confirm(`Archive "${p.title}"? Employees will no longer see it.`) && archive.run(p.id)}>
+                    Archive
                   </Button>
                 ) : null}
               </div>

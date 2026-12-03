@@ -1,5 +1,7 @@
 'use client';
 
+import { config } from '@/lib/config';
+import { ApiCulturePage } from '@/components/engagement/api-engagement-views';
 import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { WORKFORCE_HISTORY, type CultureInitiative } from '@grooveli/frontend-domain';
@@ -78,7 +80,7 @@ function Culture() {
 export default function CulturePage() {
   return (
     <OrgGate permission="engagement.manage" module="engagement">
-      <Culture />
+      {config.dataMode === 'api' ? <ApiCulturePage /> : <Culture />}
     </OrgGate>
   );
 }

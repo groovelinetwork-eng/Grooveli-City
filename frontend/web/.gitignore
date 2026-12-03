@@ -1,3 +1,9 @@
 tsconfig.tsbuildinfo
 .next/
 coverage/
+
+# Generated copy of the city build (scripts/prepare-city.mjs, Vercel build)
+public/city/
+
+# Second build output for API-mode browser tests (NEXT_DIST_DIR=.next-api)
+.next-api/

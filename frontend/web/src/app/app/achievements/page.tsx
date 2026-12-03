@@ -1,11 +1,17 @@
 'use client';
 
+import { config } from '@/lib/config';
+import { ApiAchievementsPage } from '@/components/career/api-career-views';
 import { useMemo } from 'react';
 import { useDemoStore } from '@/lib/store/store';
 import { candidateApplications, useAchievements, useCareerProgress } from '@/lib/store/selectors';
 import { Badge, Card, PageHeader, Stat } from '@/components/ui/primitives';
 
 export default function AchievementsPage() {
+  return config.dataMode === 'api' ? <ApiAchievementsPage /> : <DemoAchievementsPage />;
+}
+
+function DemoAchievementsPage() {
   const achievements = useAchievements();
   const progress = useCareerProgress();
   const state = useDemoStore();

@@ -1,9 +1,10 @@
-export type DataMode = 'mock' | 'api';
+import { DEFAULT_TIMEOUT_MS, normaliseBaseUrl, parseDataMode, parsePositiveInt, type DataMode } from '@grooveli/frontend-domain/api';
 
+export type { DataMode };
+
+/** Production deployments must set VITE_DATA_MODE explicitly (enforced in vite.config.ts). */
 function mode(): DataMode {
-  const raw = import.meta.env.VITE_DATA_MODE ?? 'mock';
-  if (raw !== 'mock' && raw !== 'api') throw new Error(`Invalid VITE_DATA_MODE "${raw}"`);
-  return raw;
+  return parseDataMode(import.meta.env.VITE_DATA_MODE, { source: 'VITE_DATA_MODE' });
 }
 
 /**
@@ -25,16 +26,21 @@ export function safeExternalUrl(raw: string | null | undefined): string | null {
 
 import { safeFeedUrl } from '../services/markets';
 
+const dataMode = mode();
+const apiBaseUrl = normaliseBaseUrl(import.meta.env.VITE_API_BASE_URL || '/api/v1');
+const configuredMarketsFeedUrl = safeFeedUrl(import.meta.env.VITE_MARKETS_FEED_URL);
+
 export const cityConfig = {
   /** Canonical web app origin for business workflows. */
   webUrl: (import.meta.env.VITE_WEB_URL ?? 'http://localhost:3000').replace(/\/$/, ''),
-  dataMode: mode(),
+  dataMode,
+  /** Browser API base. Default /api/v1: same origin (Next.js proxy when served under the web app, Vite proxy in standalone dev). */
+  apiBaseUrl,
+  apiTimeoutMs: parsePositiveInt(import.meta.env.VITE_API_TIMEOUT_MS, DEFAULT_TIMEOUT_MS, { min: 1000, max: 60_000 }),
   /** Market charts page for the Global Markets billboard; null until a destination is approved and configured. */
   marketsUrl: safeExternalUrl(import.meta.env.VITE_MARKETS_URL),
-  /** Backend market feed endpoint; null = mock feed (simulated, clearly labelled). */
-  marketsFeedUrl: safeFeedUrl(import.meta.env.VITE_MARKETS_FEED_URL),
-  /** Billboard refresh interval (ms). Defaults: 30 s mock, 60 s live. */
-  /** Games service base URL (docs/GAMES_CONTRACT.md); null = no games backend, every game shows "Coming soon". */
-  gamesApiUrl: safeFeedUrl(import.meta.env.VITE_GAMES_API_URL),
-  marketsRefreshMs: Math.max(15, Number(import.meta.env.VITE_MARKETS_REFRESH_SECONDS) || (import.meta.env.VITE_MARKETS_FEED_URL ? 60 : 30)) * 1000,
+  /** API mode reads the public backend endpoint; mock mode uses only fictional fixture prices. */
+  marketsFeedUrl: configuredMarketsFeedUrl ?? (dataMode === 'api' ? `${apiBaseUrl.replace(/\/$/, '')}/city/markets` : null),
+  /** Billboard refresh interval (ms). Defaults: 30 s mock, 60 s API. */
+  marketsRefreshMs: Math.max(15, Number(import.meta.env.VITE_MARKETS_REFRESH_SECONDS) || (dataMode === 'api' ? 60 : 30)) * 1000,
 } as const;
