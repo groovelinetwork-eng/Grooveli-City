@@ -210,7 +210,7 @@ Candidate profiles gained two optional social fields **[added]**: `homeDistrict`
 |---|---|
 | Database | PostgreSQL 16 + Prisma (migrations, typed queries) — **in use** |
 | Rate limits and cache (multi-instance) | Redis (sessions already live in Postgres) |
-| File storage (CVs, HR documents) | S3-compatible bucket, private, encrypted (`S3_SSE=true`), signed URLs — **in use**; virus scanning still needed |
+| File storage (CVs, HR documents) | **PostgreSQL by default** (table `StoredFile`, no setup): files download through `GET /api/v1/storage/download` with links signed by `HASH_SECRET`, or by a random key the server keeps in the database when `HASH_SECRET` isn't set; links expire after 5 minutes. Set real S3 credentials to use a bucket instead. Virus scanning still needed |
 | Email (verification, reset, invitations, notifications) | Any provider with SMTP (Postmark, SES, Resend…) — set `SMTP_*` |
 | Secrets | Platform secret manager; never in `.env` files in Git |
 | Logs/metrics/errors | Structured JSON logs + Sentry (or similar) |

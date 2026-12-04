@@ -1320,3 +1320,21 @@ model GameInvite {
 
   @@unique([sessionId, toUserId])
 }
+
+// ── File storage (in PostgreSQL) ────────────────────────────────────────────
+
+/// Uploaded files (CVs, HR documents) when no S3 bucket is configured. Served only via signed, expiring links.
+model StoredFile {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  contentType String
+  data        Bytes
+  createdAt   DateTime @default(now())
+}
+
+/// Server-generated secrets kept in the database (e.g. the download-link signing key when HASH_SECRET isn't set).
+model SystemSecret {
+  name      String   @id
+  value     String
+  createdAt DateTime @default(now())
+}

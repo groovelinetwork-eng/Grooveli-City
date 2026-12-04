@@ -114,7 +114,8 @@ describe('Step 4 — HR, engagement, payroll, analytics (e2e)', () => {
       const docId = up.body.data.id;
       const mine = await employee.agent.get(`${API}/orgs/${orgId}/hr/employees/${employee.employeeId}/documents/${docId}`);
       expect(mine.status).toBe(200);
-      expect((await fetch(mine.body.data.downloadUrl)).status).toBe(200);
+      const link = new URL(mine.body.data.downloadUrl);
+      expect((await request(app.getHttpServer()).get(link.pathname + link.search)).status).toBe(200);
       expect((await peer.agent.get(`${API}/orgs/${orgId}/hr/employees/${employee.employeeId}/documents/${docId}`)).status).toBe(403);
       expect((await send(employee.agent, 'delete', `/orgs/${orgId}/hr/employees/${employee.employeeId}/documents/${docId}`)).status).toBe(403);
       const bad = await hr.agent.post(`${API}/orgs/${orgId}/hr/employees/${employee.employeeId}/documents`).set('Origin', ORIGIN)

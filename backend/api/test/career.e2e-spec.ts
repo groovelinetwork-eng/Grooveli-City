@@ -84,16 +84,40 @@ describe('Step 2 — candidate, jobs, career (e2e)', () => {
 
       const info = await agent.get(`${API}/me/cv`);
       expect(info.body.data).toMatchObject({ name: 'Ada CV.pdf' });
-      const download = await fetch(info.body.data.downloadUrl);
+      // Files live in PostgreSQL; the link is signed and works without a session.
+      const link = new URL(info.body.data.downloadUrl);
+      expect(link.pathname).toBe(`${API}/storage/download`);
+      const anon = request(app.getHttpServer());
+      const download = await anon.get(link.pathname + link.search).buffer(true).parse((res, cb) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => cb(null, Buffer.concat(chunks)));
+      });
       expect(download.status).toBe(200);
-      expect(Buffer.from(await download.arrayBuffer()).equals(PDF_BYTES)).toBe(true);
+      expect(download.headers['content-type']).toBe('application/pdf');
+      expect(download.headers['content-disposition']).toBe('attachment; filename="Ada CV.pdf"');
+      expect(download.headers['x-content-type-options']).toBe('nosniff');
+      expect((download.body as Buffer).equals(PDF_BYTES)).toBe(true);
+
+      // Tampering with any part of the link, or letting it expire, is refused.
+      const q = Object.fromEntries(link.searchParams);
+      const tryLink = (p: Record<string, string>) => anon.get(`${link.pathname}?${new URLSearchParams(p)}`);
+      expect((await tryLink({ ...q, filename: 'other.pdf' })).status).toBe(403);
+      expect((await tryLink({ ...q, key: q.key!.replace(/.$/, 'x') })).status).toBe(403);
+      expect((await tryLink({ ...q, expires: String(Number(q.expires) + 60_000) })).status).toBe(403);
+      expect((await tryLink({ ...q, sig: '0'.repeat(64) })).status).toBe(403);
+      expect((await tryLink({ ...q, expires: String(Date.now() - 1000) })).status).toBe(403);
+      expect((await tryLink({ key: q.key! })).status).toBe(400);
 
       const again = await agent.post(`${API}/me/cv`).set('Origin', ORIGIN).attach('file', PDF_BYTES, { filename: 'v2.pdf', contentType: 'application/pdf' });
       expect(again.body.data.xp.award).toBe(0);
+      // Replacing the CV removes the old file, so the old link stops working.
+      expect((await anon.get(link.pathname + link.search)).status).toBe(403);
 
       const del = await agent.delete(`${API}/me/cv`).set('Origin', ORIGIN);
       expect(del.status).toBe(200);
       expect((await agent.get(`${API}/me/cv`)).body.data).toBeNull();
+      expect(await prisma.storedFile.count({ where: { key: { startsWith: `cv/${(await agent.get(`${API}/auth/session`)).body.data.user.id}/` } } })).toBe(0);
     });
 
     it('checks the real file type and size', async () => {

@@ -9,7 +9,7 @@ import { OrgsModule } from './orgs/orgs.module';
 import { WorkplaceModule } from './workplace.module';
 import { SocialModule } from './social/social.module';
 import { NotificationModule } from './notifications/notification.service';
-import { StorageModule } from './storage/storage.service';
+import { StorageModule } from './storage/storage.module';
 import { OrgAccessGuard, SessionGuard } from './auth/guards';
 import { MailModule } from './mail/mail.service';
 import { PrismaModule } from './prisma/prisma.service';

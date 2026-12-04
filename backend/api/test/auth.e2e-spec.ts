@@ -113,6 +113,6 @@ describe('Step 1 — auth and guards (e2e)', () => {
   it('reports readiness of the database and storage', async () => {
     const res = await request(app.getHttpServer()).get(`${API}/health/ready`);
     expect(res.status).toBe(200);
-    expect(res.body.data.checks).toEqual({ database: 'ok', storage: 'ok' });
+    expect(res.body.data.checks).toEqual({ database: 'ok' }); // files are in PostgreSQL, so the database check covers storage
   });
 });
