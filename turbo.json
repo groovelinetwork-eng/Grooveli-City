@@ -4,7 +4,8 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": [".next/**", "!.next/cache/**", "dist/**"]
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"],
+      "env": ["NEXT_PUBLIC_*", "VITE_*", "API_PROXY_TARGET", "API_PROXY_TIMEOUT_MS", "VERCEL_ENV", "GROOVELI_DEPLOY_ENV"]
     },
     "dev": {
       "cache": false,
