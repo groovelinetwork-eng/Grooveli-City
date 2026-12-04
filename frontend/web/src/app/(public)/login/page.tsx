@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { PERSONAS, type PersonaId } from '@grooveli/frontend-domain';
 import { getService } from '@/lib/services';
 import { useAction } from '@/lib/hooks/use-action';
+import { config } from '@/lib/config';
+import { ApiLoginForm } from '@/components/auth/auth-forms';
 import { safeNextPath } from '@/lib/auth/demo-session';
 import { Button, Card, MockNotice } from '@/components/ui/primitives';
 import { TextField } from '@/components/ui/form';
@@ -101,7 +103,8 @@ function LoginForm() {
 export default function LoginPage() {
   return (
     <Suspense fallback={null}>
-      <LoginForm />
+      {/* API mode: real backend authentication. Mock mode: demo persona sign-in (no credentials). */}
+      {config.dataMode === 'api' ? <ApiLoginForm /> : <LoginForm />}
     </Suspense>
   );
 }

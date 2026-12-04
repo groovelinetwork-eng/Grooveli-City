@@ -1,5 +1,7 @@
 'use client';
 
+import { config } from '@/lib/config';
+import { ApiNotificationsPage } from '@/components/assistant/api-assistant-views';
 import Link from 'next/link';
 import { useState } from 'react';
 import { formatDateTime, type NotificationItem } from '@grooveli/frontend-domain';
@@ -12,6 +14,10 @@ import { ChoiceChips } from '@/components/ui/form';
 type Filter = 'all' | 'unread' | NotificationItem['kind'];
 
 export default function NotificationsPage() {
+  return config.dataMode === 'api' ? <ApiNotificationsPage /> : <DemoNotificationsPage />;
+}
+
+function DemoNotificationsPage() {
   const items = useDemoStore((s) => s.notifications);
   const [filter, setFilter] = useState<Filter>('all');
   const mark = useAction((ids: string[] | 'all') => getService().career.markNotificationsRead(ids));

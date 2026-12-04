@@ -35,7 +35,9 @@ export interface CityCanvasProps {
   eventDistricts: DistrictId[];
   currentDistrict: DistrictId | null;
   nearbyId: string | null;
+  buildings?: PlacedBuilding[];
   topJobs: { title: string; count: number }[];
+  topJobsStatus?: 'loading' | 'error' | 'ready';
   interior: { kind: InteriorKind; brand?: { color: string; name: string }; hq?: PublicHqProjection | null } | null;
   onMoved: (p: Vec2) => void;
   onGround: (p: Vec2) => void;
@@ -164,7 +166,9 @@ export default function CityCanvas(props: CityCanvasProps) {
               reducedMotion={props.reducedMotion}
               currentDistrict={props.currentDistrict}
               nearbyId={props.nearbyId}
+              buildings={props.buildings}
               topJobs={props.topJobs}
+              topJobsStatus={props.topJobsStatus}
               onGround={props.onGround}
               onBuilding={props.onBuilding}
               labelPortal={labelLayer}

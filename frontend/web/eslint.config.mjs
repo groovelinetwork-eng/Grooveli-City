@@ -5,7 +5,8 @@ import { FlatCompat } from '@eslint/eslintrc';
 const compat = new FlatCompat({ baseDirectory: dirname(fileURLToPath(import.meta.url)) });
 
 const config = [
-  { ignores: ['.next/**', 'node_modules/**', 'next-env.d.ts', 'coverage/**'] },
+  // public/city is the generated copy of the city build (scripts/prepare-city.mjs); it is linted in frontend/city.
+  { ignores: ['.next/**', '.next-api/**', 'node_modules/**', 'next-env.d.ts', 'coverage/**', 'public/city/**'] },
   ...compat.extends('next/core-web-vitals', 'next/typescript'),
   {
     rules: {

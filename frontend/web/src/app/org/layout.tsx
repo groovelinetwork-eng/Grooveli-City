@@ -3,7 +3,12 @@
 import { useEffect } from 'react';
 import { ROLE_LABELS, isSafeId } from '@grooveli/frontend-domain';
 import { AppShell, SessionGuard } from '@/components/shell/app-shell';
+import { SiteHeader } from '@/components/shell/site-chrome';
+import { IntegrationRouteGate } from '@/components/integration/states';
+import { AuthBoundary, RouteAccessGate } from '@/components/auth/auth-boundary';
+import { config } from '@/lib/config';
 import { useOrgNav } from '@/components/shell/org-nav';
+import { useOrgSource } from '@/lib/org-source';
 import { useRoles, useActiveOrg, membershipOrgIds } from '@/lib/store/selectors';
 import { useDemoStore } from '@/lib/store/store';
 import { getService } from '@/lib/services';
@@ -55,10 +60,32 @@ function OrgShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-export default function OrgLayout({ children }: { children: React.ReactNode }) {
+/** API mode: organisation shell from the real session and active membership. */
+function ApiOrgShell({ children }: { children: React.ReactNode }) {
+  const nav = useOrgNav();
+  const { organization } = useOrgSource();
   return (
-    <SessionGuard allow={(p) => p !== 'candidate'}>
-      <OrgShell>{children}</OrgShell>
-    </SessionGuard>
+    <AppShell nav={nav} areaLabel={organization ? `${organization.name} workspace` : 'Organisation workspace'}>
+      <RouteAccessGate>
+        <IntegrationRouteGate>{children}</IntegrationRouteGate>
+      </RouteAccessGate>
+    </AppShell>
+  );
+}
+
+export default function OrgLayout({ children }: { children: React.ReactNode }) {
+  if (config.dataMode === 'api') {
+    return (
+      <AuthBoundary require="organization" chrome={<SiteHeader />}>
+        <ApiOrgShell>{children}</ApiOrgShell>
+      </AuthBoundary>
+    );
+  }
+  return (
+    <IntegrationRouteGate chrome={<SiteHeader />}>
+      <SessionGuard allow={(p) => p !== 'candidate'}>
+        <OrgShell>{children}</OrgShell>
+      </SessionGuard>
+    </IntegrationRouteGate>
   );
 }

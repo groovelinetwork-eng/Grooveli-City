@@ -8,6 +8,11 @@ import { useAction } from '@/lib/hooks/use-action';
 import { OrgGate } from '@/components/shell/org-guard';
 import { Badge, Button, Card, MockNotice, PageHeader } from '@/components/ui/primitives';
 import { Checkbox } from '@/components/ui/form';
+import { useState } from 'react';
+import { Dialog } from '@/components/ui/widgets';
+import { ApiQueryView } from '@/components/integration/states';
+import { config } from '@/lib/config';
+import { useApiSubscription, useOrgSource } from '@/lib/org-source';
 
 const TIERS: SubscriptionTier[] = ['starter', 'growth', 'enterprise'];
 const MODULES = Object.keys(MODULE_LABELS) as OrgModule[];
@@ -59,10 +64,71 @@ function Subscription() {
   );
 }
 
+/** API mode: the backend's current plan and enabled modules. Other plans' bundles and pricing are not exposed, so they are not shown. */
+function ApiSubscription() {
+  const src = useOrgSource();
+  const sub = useApiSubscription();
+  const [target, setTarget] = useState<SubscriptionTier | null>(null);
+  const canChange = src.roles.includes('org-admin');
+  const change = useAction((t: SubscriptionTier) => src.ops.setTier(t), { success: 'Plan changed' });
+  return (
+    <>
+      <PageHeader title="Plan & modules" description="Your organisation's plan and the modules it includes." />
+      <div className="stack">
+        <ApiQueryView query={sub} loadingLabel="Loading your plan">
+          {(s) => (
+            <div className="grid-3">
+              {TIERS.map((t) => {
+                const current = s.tier === t;
+                return (
+                  <Card key={t} title={<h2 style={{ textTransform: 'capitalize' }}>{t}</h2>} actions={current ? <Badge tone="success">Current</Badge> : null}>
+                    {current ? (
+                      <ul className="small stack" style={{ ['--gap' as string]: '4px', listStyle: 'none', padding: 0 }}>
+                        {MODULES.map((m) => (
+                          <li key={m}>{s.modules.includes(m) ? '✅' : '—'} {MODULE_LABELS[m]}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="small muted">Module details for this plan are confirmed when you switch.</p>
+                    )}
+                    {!current && canChange ? (
+                      <div className="row" style={{ marginTop: 12 }}>
+                        <Button size="sm" variant="primary" disabled={change.pending} onClick={() => setTarget(t)}>
+                          Switch to {t}
+                        </Button>
+                      </div>
+                    ) : null}
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </ApiQueryView>
+        <p className="small muted">Billing, invoices and payment methods aren&apos;t available in Grooveli yet.{canChange ? '' : ' Only an organisation admin can change the plan.'}</p>
+      </div>
+      <Dialog
+        open={!!target}
+        onClose={() => setTarget(null)}
+        title={`Switch to the ${target ?? ''} plan?`}
+        actions={
+          <>
+            <Button onClick={() => setTarget(null)}>Cancel</Button>
+            <Button variant="primary" pending={change.pending} onClick={async () => { if (target && (await change.run(target))) setTarget(null); }}>
+              Switch plan
+            </Button>
+          </>
+        }
+      >
+        <p>Modules not included in the new plan become unavailable to everyone in this organisation.</p>
+      </Dialog>
+    </>
+  );
+}
+
 export default function SubscriptionPage() {
   return (
     <OrgGate permission="org.billing.view">
-      <Subscription />
+      {config.dataMode === 'api' ? <ApiSubscription /> : <Subscription />}
     </OrgGate>
   );
 }

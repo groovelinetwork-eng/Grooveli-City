@@ -6,8 +6,14 @@ import { formatDateTime } from '@grooveli/frontend-domain';
 import { useDemoStore } from '@/lib/store/store';
 import { Badge, Card, EmptyState, LinkButton, PageHeader } from '@/components/ui/primitives';
 import { EnterCityButton } from '@/components/enter-city-button';
+import { config } from '@/lib/config';
+import { ApiInterviews } from '@/components/applications/api-application-views';
 
 export default function CandidateInterviewsPage() {
+  return config.dataMode === 'api' ? <ApiInterviews /> : <DemoInterviewsPage />;
+}
+
+function DemoInterviewsPage() {
   const interviews = useDemoStore(useShallow((s) => s.interviews.filter((i) => i.candidateId === s.candidate.id)));
   const jobs = useDemoStore((s) => s.jobs);
   const orgs = useDemoStore((s) => s.organizations);

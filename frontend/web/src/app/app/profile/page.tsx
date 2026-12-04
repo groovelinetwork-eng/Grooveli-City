@@ -2,25 +2,31 @@
 
 import { useState } from 'react';
 import { type CandidateProfile, type ProfessionalOrientation } from '@grooveli/frontend-domain';
-import { useDemoStore } from '@/lib/store/store';
-import { profileStrength, useCareerProgress } from '@/lib/store/selectors';
-import { getService } from '@/lib/services';
+import { DISTRICTS } from '@grooveli/frontend-domain';
+import { profileStrength } from '@/lib/store/selectors';
+import { useProfileSource, type EditableProfile, type ProfileSource } from '@/lib/profile-source';
+import { ProfileSourceState } from '@/components/profile/profile-source-state';
 import { useAction } from '@/lib/hooks/use-action';
 import { Badge, Button, Card, InfoNotice, PageHeader, ProgressBar } from '@/components/ui/primitives';
 import { ChoiceChips, SelectField, TextArea, TextField } from '@/components/ui/form';
 import { Tabs } from '@/components/ui/widgets';
-import { AvatarEditor, DEFAULT_PERSONALITY, PersonalityEditor } from '@/components/profile/editors';
+import { AvatarEditor, DEFAULT_PERSONALITY, PersonalityEditor, SkillsEditor } from '@/components/profile/editors';
 import { AvatarFigure } from '@/components/ui/avatar';
 import { EnterCityButton } from '@/components/enter-city-button';
 
 export default function ProfilePage() {
-  const saved = useDemoStore((s) => s.candidate);
-  const progress = useCareerProgress();
-  const [p, setP] = useState<CandidateProfile>(saved);
-  const save = useAction((patch: Partial<CandidateProfile>) => getService().candidate.updateProfile(patch), {
+  const src = useProfileSource();
+  return src.profile ? <ProfileEditor src={src} saved={src.profile} /> : <ProfileSourceState src={src} />;
+}
+
+function ProfileEditor({ src, saved }: { src: ProfileSource; saved: EditableProfile }) {
+  const progress = src.progress;
+  const live = saved.homeDistrict !== undefined; // fields only the backend stores
+  const [p, setP] = useState<EditableProfile>(saved);
+  const save = useAction((patch: Partial<EditableProfile>) => src.updateProfile(patch), {
     success: (r) => (r.xp?.award ? `Saved · +${r.xp.award} XP for completing your profile` : 'Profile saved'),
   });
-  const set = <K extends keyof CandidateProfile>(k: K, v: CandidateProfile[K]) => setP((c) => ({ ...c, [k]: v }));
+  const set = <K extends keyof EditableProfile>(k: K, v: EditableProfile[K]) => setP((c) => ({ ...c, [k]: v }));
   const dirty = JSON.stringify(p) !== JSON.stringify(saved);
   const strength = profileStrength(saved);
 
@@ -45,8 +51,8 @@ export default function ProfilePage() {
               <h2>{saved.displayName}</h2>
               <p className="muted small">{saved.headline}</p>
               <div className="row">
-                <Badge tone="primary">Level {progress.level}</Badge>
-                <Badge>Reputation {progress.reputation}</Badge>
+                {progress ? <Badge tone="primary">Level {progress.level}</Badge> : null}
+                {progress ? <Badge>Reputation {progress.reputation}</Badge> : null}
                 <Badge>{saved.yearsExperience} yrs experience</Badge>
               </div>
             </div>
@@ -106,6 +112,9 @@ export default function ProfilePage() {
               </Card>
             ),
           },
+          ...(live
+            ? [{ id: 'skills', label: 'Skills', content: <Card><SkillsEditor value={p.skills} onChange={(v) => set('skills', v)} /></Card> }]
+            : []),
           { id: 'avatar', label: 'Avatar', content: <Card><AvatarEditor value={p.avatar} onChange={(a) => set('avatar', a)} /></Card> },
           {
             id: 'personality',
@@ -163,6 +172,21 @@ export default function ProfilePage() {
                     value={p.preferences.minSalary}
                     onChange={(e) => set('preferences', { ...p.preferences, minSalary: Math.max(0, Number(e.target.value) || 0) })}
                   />
+                  {live ? (
+                    <>
+                      <SelectField
+                        label="Home district"
+                        value={p.homeDistrict ?? ''}
+                        onChange={(e) => set('homeDistrict', e.target.value as EditableProfile['homeDistrict'])}
+                        options={DISTRICTS.map((d) => ({ value: d.id, label: d.name }))}
+                      />
+                      <TextField
+                        label="Career interests (comma separated)"
+                        value={(p.interests ?? []).join(', ')}
+                        onChange={(e) => set('interests', e.target.value.split(',').map((x) => x.trim()).filter(Boolean))}
+                      />
+                    </>
+                  ) : null}
                 </div>
               </Card>
             ),

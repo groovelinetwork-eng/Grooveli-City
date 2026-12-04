@@ -11,9 +11,17 @@ import { Badge, Button, Card, EmptyState, LinkButton } from '@/components/ui/pri
 import { TextArea } from '@/components/ui/form';
 import { RequireSessionForAction, SocialNav, EventCard } from '@/components/social/social-components';
 import { ReportDialog } from '@/components/privacy-settings';
+import { config } from '@/lib/config';
+import { ApiCommunityPage } from '@/components/social/api-social-views';
 
 export default function CommunityPage({ params }: { params: Promise<{ communityId: string }> }) {
   const { communityId } = use(params);
+  return config.dataMode === 'api'
+    ? <ApiCommunityPage communityId={communityId} />
+    : <DemoCommunityPage communityId={communityId} />;
+}
+
+function DemoCommunityPage({ communityId }: { communityId: string }) {
   const community = useDemoStore((s) => s.communities.find((c) => c.id === communityId));
   const joined = useDemoStore((s) => s.joinedCommunities.includes(communityId));
   const events = useDemoStore(useShallow((s) => s.events.filter((e) => e.communityId === communityId)));

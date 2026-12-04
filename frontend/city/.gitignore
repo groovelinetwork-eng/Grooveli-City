@@ -1,2 +1,4 @@
+# Production build output directories
 dist/
-coverage/
+dist-mock/
+dist-api/

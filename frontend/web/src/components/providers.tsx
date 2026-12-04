@@ -4,6 +4,9 @@ import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { getDistrict, parseReturnContext, type DistrictId } from '@grooveli/frontend-domain';
 import { ToastProvider } from './ui/toast';
+import { QueryProvider } from './query-provider';
+import { AuthProvider } from '@/lib/auth/api-auth';
+import { ApiModeBanner } from './integration/states';
 import { CityBridgeSync } from './city-bridge-sync';
 import { useHydrated } from '@/lib/store/store';
 import { config } from '@/lib/config';
@@ -42,12 +45,12 @@ function ReturnToCityBanner({ district, onDismiss }: { district: DistrictId; onD
   return (
     <div className="banner banner-city" role="region" aria-label="Return to city">
       <span>
-        You came here from <strong>{name}</strong> in Grooveli City.
+        From <strong>{name}</strong> in Grooveli City
       </span>
-      <span className="row">
+      <span className="row" style={{ ['--gap' as string]: '4px' }}>
         <a href={href}>↩ Return to the city</a>
-        <button type="button" className="btn btn-sm btn-ghost" style={{ color: '#fff' }} onClick={onDismiss}>
-          Dismiss
+        <button type="button" className="btn btn-sm btn-ghost banner-dismiss" onClick={onDismiss} aria-label="Dismiss the return-to-city bar">
+          ✕
         </button>
       </span>
     </div>
@@ -62,14 +65,13 @@ function HydrationGate() {
 export function Providers({ children }: { children: ReactNode }) {
   const [district, setDistrict] = useState<DistrictId | null | undefined>(undefined);
   return (
+    <QueryProvider>
+    <AuthProvider>
     <ToastProvider>
       <HydrationGate />
-      <CityBridgeSync />
-      {config.dataMode === 'api' ? (
-        <div className="banner banner-api" role="alert">
-          API mode: backend contracts are not implemented yet. Data operations will fail visibly — no mock fallback.
-        </div>
-      ) : null}
+      {/* The bridge publishes demo-store projections to the city; only meaningful in mock mode. */}
+      {config.dataMode === 'mock' ? <CityBridgeSync /> : null}
+      <ApiModeBanner />
       <Suspense fallback={null}>
         <ReturnToCityTracker onChange={setDistrict} />
       </Suspense>
@@ -88,5 +90,7 @@ export function Providers({ children }: { children: ReactNode }) {
       ) : null}
       {children}
     </ToastProvider>
+    </AuthProvider>
+    </QueryProvider>
   );
 }

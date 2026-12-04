@@ -43,7 +43,9 @@ export function Environment({
   reducedMotion,
   currentDistrict,
   nearbyId,
+  buildings = ALL_BUILDINGS,
   topJobs,
+  topJobsStatus = 'ready',
   onGround,
   onBuilding,
   labelPortal,
@@ -61,7 +63,9 @@ export function Environment({
   reducedMotion: boolean;
   currentDistrict: DistrictId | null;
   nearbyId: string | null;
+  buildings?: PlacedBuilding[];
   topJobs: { title: string; count: number }[];
+  topJobsStatus?: 'loading' | 'error' | 'ready';
   onGround: (p: Vec2) => void;
   onBuilding: (b: PlacedBuilding) => void;
   labelPortal: LabelPortal;
@@ -86,12 +90,13 @@ export function Environment({
       <Ground night={night} onGround={onGround} />
       <Plaza night={night} reducedMotion={reducedMotion} onGround={onGround} />
       <GamesZone night={night} reducedMotion={reducedMotion} nearbyId={nearbyId} onGame={onGame} />
-      {ALL_BUILDINGS.map((b) => (
+      {buildings.map((b) => (
         <Building
           key={b.id}
           b={b}
           night={night}
           topJobs={topJobs}
+          topJobsStatus={topJobsStatus}
           highlight={nearbyId === b.id}
           labels={labels}
           labelPortal={labelPortal}

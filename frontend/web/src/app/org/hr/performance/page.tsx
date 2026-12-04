@@ -2,9 +2,10 @@
 
 import { useMemo, useState } from 'react';
 import type { PerformanceReview } from '@grooveli/frontend-domain';
-import { useDemoStore } from '@/lib/store/store';
-import { useOrgEmployees, useDeptName } from '@/lib/store/org-hooks';
-import { getService } from '@/lib/services';
+import { nameOf, useHrEmployees, useHrOps, useHrRefs, useHrReviews } from '@/lib/hr-source';
+import { TextField } from '@/components/ui/form';
+import { config } from '@/lib/config';
+import { HrReady } from '@/components/hr/hr-state';
 import { useAction } from '@/lib/hooks/use-action';
 import { OrgGate } from '@/components/shell/org-guard';
 import { Badge, Button, Card, PageHeader, Stat } from '@/components/ui/primitives';
@@ -13,14 +14,28 @@ import { BarChart, DataTable, Dialog } from '@/components/ui/widgets';
 
 const STAGES: PerformanceReview['status'][] = ['not-started', 'self-review', 'manager-review', 'calibrated', 'shared'];
 
+const API = config.dataMode === 'api';
+
 function Performance() {
-  const employees = useOrgEmployees();
-  const all = useDemoStore((s) => s.reviews);
-  const deptName = useDeptName();
+  const people = useHrEmployees();
+  const reviewsList = useHrReviews();
+  return (
+    <HrReady lists={[people, reviewsList]}>
+      <PerformanceBody employees={people.items} all={reviewsList.items} />
+    </HrReady>
+  );
+}
+
+function PerformanceBody({ employees, all }: { employees: ReturnType<typeof useHrEmployees>['items']; all: PerformanceReview[] }) {
+  const deptName = nameOf(useHrRefs().departments);
+  const ops = useHrOps();
+  const [cycle, setCycle] = useState('');
+  const assign = useAction((c: string, ids: string[]) => ops.createReviews!(c, ids), { success: 'Reviews created' });
   const emp = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
   const reviews = all.filter((r) => emp.has(r.employeeId));
   const [edit, setEdit] = useState<PerformanceReview | null>(null);
-  const save = useAction((r: PerformanceReview) => getService().hr.updateReview(r.id, r), { success: 'Review saved' });
+  const save = useAction((r: PerformanceReview) => ops.updateReview(r.id, r, all.find((x) => x.id === r.id) ?? r), { success: 'Review saved' });
+  const unassigned = employees.filter((e) => !all.some((r) => r.employeeId === e.id && r.cycle === cycle.trim()));
   const rated = reviews.filter((r) => r.rating !== null);
   const avg = rated.length ? (rated.reduce((a, r) => a + r.rating!, 0) / rated.length).toFixed(1) : '—';
   return (
@@ -40,6 +55,22 @@ function Performance() {
             <BarChart title="Ratings" data={[1, 2, 3, 4, 5].map((n) => ({ label: `${n}★`, value: rated.filter((r) => r.rating === n).length }))} />
           </Card>
         </div>
+        {API ? (
+          <Card title="Start a review cycle">
+            <div className="row" style={{ alignItems: 'flex-end' }}>
+              <TextField label="Cycle name" value={cycle} onChange={(e) => setCycle(e.target.value)} placeholder="e.g. 2026 H2" maxLength={40} />
+              <Button
+                variant="primary"
+                disabled={!cycle.trim() || unassigned.length === 0 || assign.pending}
+                onClick={() => window.confirm(`Create "${cycle.trim()}" reviews for ${unassigned.length} people? Each is reviewed by their manager.`) && assign.run(cycle.trim(), unassigned.map((e) => e.id))}
+              >
+                Create {cycle.trim() ? unassigned.length : ''} reviews
+              </Button>
+            </div>
+            {assign.error ? <p className="error small" role="alert">{assign.error}</p> : null}
+          </Card>
+        ) : null}
+        {save.error ? <p className="error small" role="alert">{save.error}</p> : null}
         <DataTable
           caption="Performance reviews"
           rows={reviews}
@@ -66,8 +97,7 @@ function Performance() {
               variant="primary"
               pending={save.pending}
               onClick={async () => {
-                if (edit) await save.run(edit);
-                setEdit(null);
+                if (edit && (await save.run(edit))) setEdit(null); // stays open on failure
               }}
             >
               Save review
@@ -77,6 +107,7 @@ function Performance() {
       >
         {edit ? (
           <>
+            {API ? <p className="small muted">Ratings and comments are visible to HR and the reviewer. The employee sees them only once the review is shared.</p> : null}
             <div className="grid-2">
               <SelectField label="Stage" value={edit.status} onChange={(e) => setEdit({ ...edit, status: e.target.value as PerformanceReview['status'] })} options={STAGES.map((s) => ({ value: s, label: s }))} />
               <SelectField

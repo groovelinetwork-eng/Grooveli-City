@@ -19,8 +19,12 @@ import {
   type WorkMode,
 } from '@grooveli/frontend-domain';
 import { useDemoStore } from '@/lib/store/store';
+import { formatDateTime } from '@grooveli/frontend-domain';
+import { validateInterviewTime, validateVacancy } from '@grooveli/frontend-domain/api';
+import { useRecruitmentSource } from '@/lib/recruitment-source';
+import { STATUS_TONE } from '@/lib/labels';
+import { InfoNotice } from '@/components/ui/primitives';
 import { DEMO_CANDIDATE_ID } from '@/lib/store/selectors';
-import { getService } from '@/lib/services';
 import { useAction } from '@/lib/hooks/use-action';
 import { Badge, Button, Card, MockNotice } from '@/components/ui/primitives';
 import { SelectField, TextArea, TextField } from '@/components/ui/form';
@@ -76,7 +80,89 @@ export function MatchExplanation({ input, job }: { input: MatchInput; job: Job }
   );
 }
 
-export function ApplicantDetail({ application, job }: { application: Application; job: Job }) {
+export function ApplicantDetail({ application, job }: { application: Application | Omit<Application, 'simulated'>; job: Job }) {
+  const rec = useRecruitmentSource();
+  return rec.mode === 'api' ? <ApiApplicantDetail application={application} /> : <DemoApplicantDetail application={application as Application} job={job} />;
+}
+
+/**
+ * API mode: the application as the backend returns it (name, fit at submission,
+ * status, history, cover note), its interviews and assessment results, and an
+ * authorised CV link fetched only on click (never cached or stored).
+ */
+function ApiApplicantDetail({ application }: { application: Omit<Application, 'simulated'> }) {
+  const rec = useRecruitmentSource();
+  const [cvError, setCvError] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
+  const interviews = rec.interviews.filter((i) => i.applicationId === application.id);
+  const results = rec.assessments.flatMap((a) => a.results.filter((r) => r.applicationId === application.id).map((r) => ({ ...r, title: a.title })));
+  const openCv = async () => {
+    if (opening || !rec.ops.applicantCvUrl) return;
+    setOpening(true);
+    setCvError(null);
+    const tab = window.open('', '_blank');
+    try {
+      const url = await rec.ops.applicantCvUrl(application.id);
+      if (!url) {
+        tab?.close();
+        setCvError('This candidate has no CV on file.');
+      } else if (tab) {
+        tab.opener = null;
+        tab.location.href = url;
+      } else window.location.assign(url);
+    } catch (e) {
+      tab?.close();
+      setCvError(e instanceof Error ? e.message : 'The CV could not be opened.');
+    } finally {
+      setOpening(false);
+    }
+  };
+  return (
+    <div className="stack">
+      <div>
+        <strong>{application.candidateName}</strong> <Badge tone={STATUS_TONE[application.status]}>{application.status}</Badge>
+        <p className="small muted">
+          Applied {formatDateTime(application.submittedAt)} · fit at submission {application.fitScore}% (skills and requirements only)
+        </p>
+      </div>
+      <div className="row">
+        <Button size="sm" pending={opening} onClick={openCv}>
+          Open CV
+        </Button>
+      </div>
+      {cvError ? <InfoNotice tone="error">{cvError}</InfoNotice> : null}
+      <details open>
+        <summary className="small" style={{ cursor: 'pointer' }}>
+          History ({application.history.length})
+        </summary>
+        <ul className="small" style={{ paddingLeft: 20 }}>
+          {application.history.map((h, i) => (
+            <li key={i}>
+              {formatDateTime(h.at)} — {h.status}
+              {h.note ? ` (${h.note})` : ''}
+            </li>
+          ))}
+        </ul>
+      </details>
+      {interviews.length ? (
+        <p className="small">
+          Interviews: {interviews.map((i) => `${formatDateTime(i.scheduledAt)} (${i.status})`).join(' · ')}
+        </p>
+      ) : null}
+      {results.length ? <p className="small">Assessments: {results.map((r) => `${r.title}: ${r.score}`).join(' · ')}</p> : null}
+      <details>
+        <summary className="small" style={{ cursor: 'pointer' }}>
+          Cover note
+        </summary>
+        <p className="small" style={{ whiteSpace: 'pre-wrap' }}>
+          {application.coverLetter || 'No cover note.'}
+        </p>
+      </details>
+    </div>
+  );
+}
+
+function DemoApplicantDetail({ application, job }: { application: Application; job: Job }) {
   const info = useApplicantInfo(application.candidateId);
   if (!info) return <p className="muted">Candidate profile unavailable.</p>;
   return (
@@ -101,24 +187,29 @@ export function ApplicantDetail({ application, job }: { application: Application
   );
 }
 
-export function ScheduleInterviewDialog({ application, job, open, onClose }: { application: Application | null; job: Job | null; open: boolean; onClose: () => void }) {
-  const [date, setDate] = useState(addDays(DEMO_TODAY, 2));
+export function ScheduleInterviewDialog({ application, job, open, onClose }: { application: Application | Omit<Application, 'simulated'> | null; job: Job | null; open: boolean; onClose: () => void }) {
+  const rec = useRecruitmentSource();
+  const api = rec.mode === 'api';
+  const [date, setDate] = useState(addDays(rec.today, 2));
+  const [duration, setDuration] = useState(45);
   const [time, setTime] = useState('10:00');
   const [format, setFormat] = useState<Interview['format']>('video');
-  const [interviewers, setInterviewers] = useState('Zainab Bello');
+  const [interviewers, setInterviewers] = useState(api ? '' : 'Zainab Bello');
+  const scheduledAt = `${date}T${time}:00.000Z`;
+  const problem = api ? validateInterviewTime(scheduledAt, duration) ?? (interviewers.trim() ? null : 'Add at least one interviewer.') : null;
   const schedule = useAction(
     () =>
-      getService().recruitment.scheduleInterview({
+      rec.ops.scheduleInterview({
         applicationId: application!.id,
         jobId: job!.id,
         candidateId: application!.candidateId,
         candidateName: application!.candidateName,
-        scheduledAt: `${date}T${time}:00.000Z`,
-        durationMin: 45,
+        scheduledAt,
+        durationMin: api ? duration : 45,
         format,
         interviewers: interviewers.split(',').map((s) => s.trim()).filter(Boolean),
       }),
-    { success: 'Interview scheduled (simulated — no calendar invite sent)' },
+    { success: api ? 'Interview scheduled' : 'Interview scheduled (simulated — no calendar invite sent)' },
   );
   return (
     <Dialog
@@ -131,6 +222,7 @@ export function ScheduleInterviewDialog({ application, job, open, onClose }: { a
           <Button
             variant="primary"
             pending={schedule.pending}
+            disabled={!!problem}
             onClick={async () => {
               if (await schedule.run()) onClose();
             }}
@@ -156,6 +248,9 @@ export function ScheduleInterviewDialog({ application, job, open, onClose }: { a
         ]}
       />
       <TextField label="Interviewers" hint="Comma separated" value={interviewers} onChange={(e) => setInterviewers(e.target.value)} />
+      {api ? <TextField label="Duration (minutes)" type="number" min={5} max={480} value={duration} onChange={(e) => setDuration(Number(e.target.value) || 0)} /> : null}
+      {problem ? <p className="error small" role="alert">{problem}</p> : null}
+      {api ? <p className="small muted">Times are in UTC. Meeting details are arranged by your team; Grooveli does not create meeting links.</p> : null}
     </Dialog>
   );
 }
@@ -163,8 +258,10 @@ export function ScheduleInterviewDialog({ application, job, open, onClose }: { a
 export function VacancyEditor({ initial, onSaved }: { initial: Job; onSaved: (id: string) => void }) {
   const [j, setJ] = useState<Job>(initial);
   const set = <K extends keyof Job>(k: K, v: Job[K]) => setJ((x) => ({ ...x, [k]: v }));
-  const departments = useDemoStore(useShallow((s) => s.workspaces.find((w) => w.organizationId === initial.organizationId)?.departments ?? []));
-  const save = useAction((job: Job) => getService().recruitment.saveVacancy(job), {
+  const rec = useRecruitmentSource();
+  const mockDepartments = useDemoStore(useShallow((s) => s.workspaces.find((w) => w.organizationId === initial.organizationId)?.departments ?? []));
+  const departments = rec.mode === 'api' ? rec.departments : mockDepartments;
+  const save = useAction((job: Job) => rec.ops.saveVacancy(job), {
     success: (r) => (r ? 'Vacancy saved' : null),
   });
   const [improved, setImproved] = useState(false);
@@ -174,7 +271,9 @@ export function VacancyEditor({ initial, onSaved }: { initial: Job; onSaved: (id
     skills: j.skills.length === 0 ? 'Add at least one skill.' : null,
   };
   const invalid = Object.values(errors).some(Boolean);
+  const publishProblem = rec.mode === 'api' ? validateVacancy({ ...j, status: 'published' }, rec.today) : null;
   const submit = async (status: Job['status']) => {
+    if (save.pending) return;
     const r = await save.run({ ...j, status });
     if (r) onSaved(r.jobId);
   };
@@ -244,19 +343,20 @@ export function VacancyEditor({ initial, onSaved }: { initial: Job; onSaved: (id
         />
       </Card>
       <div className="row">
-        <Button variant="primary" disabled={invalid} pending={save.pending} onClick={() => submit('published')}>
+        <Button variant="primary" disabled={invalid || !!publishProblem} title={publishProblem ?? undefined} pending={save.pending} onClick={() => submit('published')}>
           {initial.status === 'published' ? 'Save & keep published' : 'Publish vacancy'}
         </Button>
         <Button disabled={invalid} pending={save.pending} onClick={() => submit('draft')}>
           Save as draft
         </Button>
       </div>
+      {publishProblem && !invalid ? <p className="small muted">{publishProblem}</p> : null}
       <p className="small muted">Published vacancies appear on the public job board and on your virtual HQ careers board.</p>
     </div>
   );
 }
 
-export function blankVacancy(organizationId: string, district: Job['district']): Job {
+export function blankVacancy(organizationId: string, district: Job['district'], today: string = DEMO_TODAY): Job {
   return {
     id: '',
     organizationId,
@@ -274,8 +374,8 @@ export function blankVacancy(organizationId: string, district: Job['district']):
     requiredQualifications: [],
     description: '',
     responsibilities: [],
-    postedOn: DEMO_TODAY,
-    closesOn: addDays(DEMO_TODAY, 30),
+    postedOn: today,
+    closesOn: addDays(today, 30),
     status: 'draft',
   };
 }

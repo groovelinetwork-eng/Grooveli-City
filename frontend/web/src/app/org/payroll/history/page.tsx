@@ -1,25 +1,38 @@
 'use client';
 
 import Link from 'next/link';
-import { useShallow } from 'zustand/react/shallow';
+import { useState } from 'react';
 import { formatDateTime, formatNaira } from '@grooveli/frontend-domain';
-import { useDemoStore } from '@/lib/store/store';
-import { useCan } from '@/lib/store/selectors';
-import { useOrgId } from '@/lib/store/org-hooks';
+import { formatMoney } from '@grooveli/frontend-domain/api';
+import { config } from '@/lib/config';
+import { useHrCan } from '@/lib/hr-source';
+import { usePayrollPreviews } from '@/lib/payroll-source';
+import { HrReady } from '@/components/hr/hr-state';
+import { SelectField, TextField } from '@/components/ui/form';
+
+const API = config.dataMode === 'api';
+const money = (n: number) => (API ? formatMoney(n) : formatNaira(n));
 import { OrgGate } from '@/components/shell/org-guard';
 import { Badge, Card, EmptyState, LinkButton, PageHeader } from '@/components/ui/primitives';
 import { DataTable } from '@/components/ui/widgets';
 import { PayrollDisclaimer } from '@/components/payroll/payroll-notice';
 
 function History() {
-  const orgId = useOrgId();
-  const runs = useDemoStore(useShallow((s) => s.payrollRuns.filter((r) => r.organizationId === orgId)));
-  const canPrepare = useCan('payroll.prepare');
+  const list = usePayrollPreviews();
+  const canPrepare = useHrCan('payroll.prepare');
+  const [status, setStatus] = useState('');
+  const [period, setPeriod] = useState('');
+  const runs = list.items.filter((r) => (!status || r.status === status) && (!period || r.period === period)).sort((a, b) => b.period.localeCompare(a.period));
   return (
     <>
       <PageHeader title="Payroll history & payslips" description="Approved previews and drafts." actions={canPrepare ? <LinkButton href="/org/payroll/run" variant="primary">New preview</LinkButton> : null} />
       <div className="stack">
         <PayrollDisclaimer />
+        <div className="row">
+          <SelectField label="Status" value={status} onChange={(e) => setStatus(e.target.value)} options={[{ value: '', label: 'All' }, { value: 'draft', label: 'Draft' }, { value: 'approved-preview', label: 'Approved preview' }]} />
+          <TextField label="Period" type="month" value={period} onChange={(e) => setPeriod(e.target.value)} />
+        </div>
+        <HrReady lists={[list]}>
         {runs.length === 0 ? (
           <EmptyState title="No payroll previews yet">{canPrepare ? 'Prepare one from Payroll run preview.' : 'A payroll officer prepares previews.'}</EmptyState>
         ) : (
@@ -35,7 +48,7 @@ function History() {
               }
             >
               <p className="small muted">
-                Prepared {formatDateTime(r.createdAt)} · {r.totals.headcount} employees · gross {formatNaira(r.totals.gross)} · net {formatNaira(r.totals.net)}
+                Prepared {formatDateTime(r.createdAt)} · {r.totals.headcount} employees · gross {money(r.totals.gross)} · net {money(r.totals.net)}
               </p>
               <details>
                 <summary className="small" style={{ cursor: 'pointer' }}>
@@ -48,14 +61,15 @@ function History() {
                   pageSize={10}
                   columns={[
                     { key: 'n', header: 'Employee', render: (p) => <Link href={`/org/payroll/payslips/${r.id}/${p.employeeId}`}>{p.employeeName}</Link> },
-                    { key: 'g', header: 'Gross', numeric: true, render: (p) => formatNaira(p.gross) },
-                    { key: 'net', header: 'Net', numeric: true, render: (p) => formatNaira(p.net) },
+                    { key: 'g', header: 'Gross', numeric: true, render: (p) => money(p.gross) },
+                    { key: 'net', header: 'Net', numeric: true, render: (p) => money(p.net) },
                   ]}
                 />
               </details>
             </Card>
           ))
         )}
+        </HrReady>
       </div>
     </>
   );

@@ -9,10 +9,22 @@ import { useSelfEmployee } from '@/lib/store/org-hooks';
 import { OrgGate } from '@/components/shell/org-guard';
 import { Badge, Button, Card, EmptyState, LinkButton } from '@/components/ui/primitives';
 import { PayrollDisclaimer } from '@/components/payroll/payroll-notice';
+import { ApiPayslip } from '@/components/payroll/api-payroll-views';
+import { config } from '@/lib/config';
 
 /** Payslip PREVIEW. Visible to payroll viewers, or to the employee for their own approved preview. */
 export default function PayslipPage({ params }: { params: Promise<{ runId: string; employeeId: string }> }) {
   const { runId, employeeId } = use(params);
+  return config.dataMode === 'api' ? (
+    <OrgGate>
+      <ApiPayslip runId={runId} employeeId={employeeId} />
+    </OrgGate>
+  ) : (
+    <DemoPayslip runId={runId} employeeId={employeeId} />
+  );
+}
+
+function DemoPayslip({ runId, employeeId }: { runId: string; employeeId: string }) {
   const run = useDemoStore((s) => s.payrollRuns.find((r) => r.id === runId));
   const { organization } = useActiveOrg();
   const roles = useRoles();

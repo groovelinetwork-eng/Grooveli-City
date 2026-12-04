@@ -1,10 +1,16 @@
 import * as THREE from 'three';
 import { MISSIONS, PUBLIC_JOB_COUNTS, PUBLIC_TOP_JOBS, SKILL_CHALLENGES, getDistrict, type DistrictId } from '@grooveli/frontend-domain/public';
+import { CITY_CAREER_FIXTURES_PENDING, PENDING_SCREEN_TEXT } from '../../app/liveData';
+
+/** Career fixtures without a supported personalized endpoint are not shown in API mode. */
+function pendingTile(g: CanvasRenderingContext2D) {
+  g.fillStyle = '#cbd5e1';
+  g.font = `600 30px Inter, "Segoe UI", system-ui, sans-serif`;
+  g.fillText(PENDING_SCREEN_TEXT, 46, 200);
+}
 
 /**
- * AI Career Center display content. Everything shown is public fixture data,
- * the visitor's real bridged level (only when the web app supplied it), or a
- * plain prompt to open the web app — never invented AI output or scores.
+ * AI Career Center display content. No AI output or progress is invented.
  */
 const FONT = 'Inter, "Segoe UI", system-ui, sans-serif';
 
@@ -103,6 +109,7 @@ export function intelligenceWallTexture(visitor: AiVisitor) {
     // 2. Opportunities (public listings)
     tile(1, 0, () => {
       panel(g, W, H, 'Open opportunities');
+      if (CITY_CAREER_FIXTURES_PENDING) return pendingTile(g);
       PUBLIC_TOP_JOBS.slice(0, 5).forEach((j, i) => {
         const y = 120 + i * 82;
         g.fillStyle = 'rgba(30,58,95,0.7)';
@@ -122,6 +129,7 @@ export function intelligenceWallTexture(visitor: AiVisitor) {
     // 3. Where roles are (public counts by district)
     tile(2, 0, () => {
       panel(g, W, H, 'Roles by district', '#a78bfa');
+      if (CITY_CAREER_FIXTURES_PENDING) return pendingTile(g);
       const entries = Object.entries(PUBLIC_JOB_COUNTS).sort((a, b) => b[1] - a[1]).slice(0, 6);
       const max = Math.max(1, ...entries.map(([, n]) => n));
       entries.forEach(([d, n], i) => {
@@ -163,6 +171,7 @@ export function intelligenceWallTexture(visitor: AiVisitor) {
     // 5. Recommended training (public missions)
     tile(1, 1, () => {
       panel(g, W, H, 'Missions & training', '#f59e0b');
+      if (CITY_CAREER_FIXTURES_PENDING) return pendingTile(g);
       MISSIONS.slice(0, 5).forEach((mi, i) => {
         const y = 128 + i * 80;
         g.fillStyle = 'rgba(245,158,11,0.15)';
@@ -182,6 +191,7 @@ export function intelligenceWallTexture(visitor: AiVisitor) {
     // 6. Skills challenges available (public)
     tile(2, 1, () => {
       panel(g, W, H, 'Skill challenges', '#38bdf8');
+      if (CITY_CAREER_FIXTURES_PENDING) return pendingTile(g);
       SKILL_CHALLENGES.slice(0, 8).forEach((c, i) => {
         const x = 40 + (i % 2) * 370;
         const y = 120 + Math.floor(i / 2) * 104;

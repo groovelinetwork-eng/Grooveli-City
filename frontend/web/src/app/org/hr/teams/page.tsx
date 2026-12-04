@@ -1,18 +1,25 @@
 'use client';
 
 import Link from 'next/link';
-import { useCan } from '@/lib/store/selectors';
-import { useDepartments, useEmployeeName, useLocations, useOrgEmployees } from '@/lib/store/org-hooks';
+import { nameOf, useHrCan, useHrEmployees, useHrRefs } from '@/lib/hr-source';
+import { HrReady } from '@/components/hr/hr-state';
 import { OrgGate } from '@/components/shell/org-guard';
 import { Badge, Card, PageHeader } from '@/components/ui/primitives';
 import { AvatarFigure } from '@/components/ui/avatar';
 
 function Teams() {
-  const deps = useDepartments();
-  const locs = useLocations();
-  const employees = useOrgEmployees();
-  const empName = useEmployeeName();
-  const canManage = useCan('hr.records.manage');
+  const people = useHrEmployees();
+  return (
+    <HrReady lists={[people]}>
+      <TeamCards employees={people.items} />
+    </HrReady>
+  );
+}
+
+function TeamCards({ employees }: { employees: ReturnType<typeof useHrEmployees>['items'] }) {
+  const { departments: deps, locations: locs } = useHrRefs();
+  const empName = nameOf(employees);
+  const canManage = useHrCan('hr.records.manage');
   return (
     <>
       <PageHeader title="Teams & departments" description="Who works where, and who leads each team." />

@@ -1,7 +1,7 @@
 'use client';
 
 import { PERMISSION_LABELS, ROLE_LABELS, ROLE_PERMISSIONS, type OrgRole, type Permission } from '@grooveli/frontend-domain';
-import { useRoles } from '@/lib/store/selectors';
+import { useOrgSource } from '@/lib/org-source';
 import { OrgGate } from '@/components/shell/org-guard';
 import { Badge, Card, InfoNotice, PageHeader } from '@/components/ui/primitives';
 
@@ -9,7 +9,7 @@ const ROLES = Object.keys(ROLE_PERMISSIONS) as OrgRole[];
 const PERMS = Object.keys(PERMISSION_LABELS) as Permission[];
 
 export default function PermissionsPage() {
-  const mine = useRoles();
+  const mine = useOrgSource().roles; // API mode: roles from the backend session
   return (
     <OrgGate permission="org.members.manage">
       <PageHeader title="Permissions matrix" description="What each role can do in the workspace." badge={<Badge tone="warning">Proposed — pending approval</Badge>} />

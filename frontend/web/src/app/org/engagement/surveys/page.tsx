@@ -1,5 +1,7 @@
 'use client';
 
+import { config } from '@/lib/config';
+import { ApiSurveysPage } from '@/components/engagement/api-engagement-views';
 import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { DEMO_TODAY, addDays, formatDate, type EngagementSurvey, type SurveyQuestion } from '@grooveli/frontend-domain';
@@ -172,7 +174,7 @@ function Surveys() {
 export default function SurveysPage() {
   return (
     <OrgGate permission="engagement.participate" module="engagement">
-      <Surveys />
+      {config.dataMode === 'api' ? <ApiSurveysPage /> : <Surveys />}
     </OrgGate>
   );
 }

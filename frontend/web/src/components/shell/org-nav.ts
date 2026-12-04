@@ -4,6 +4,9 @@ import { MODULE_LABELS, can, moduleEnabled, PERMISSION_LABELS, type OrgModule, t
 import { useDemoStore } from '@/lib/store/store';
 import { useActiveOrg, useRoles } from '@/lib/store/selectors';
 import type { NavItem, NavSection } from './app-shell';
+import { accessFromSession } from '@grooveli/frontend-domain/api';
+import { useOptionalAuth } from '@/lib/auth/api-auth';
+import { config } from '@/lib/config';
 
 interface Spec {
   href: string;
@@ -14,7 +17,7 @@ interface Spec {
   exact?: boolean;
 }
 
-const SECTIONS: { title: string; items: Spec[] }[] = [
+export const ORG_NAV_SPECS: { title: string; items: Spec[] }[] = [
   {
     title: 'Overview',
     items: [
@@ -87,14 +90,19 @@ const SECTIONS: { title: string; items: Spec[] }[] = [
 
 /** Role- and tier-aware org navigation. Items without permission are hidden; tier-gated items show locked. */
 export function useOrgNav(): NavSection[] {
-  const roles = useRoles();
+  const demoRoles = useRoles();
   const { workspace } = useActiveOrg();
   const overrides = useDemoStore((s) => s.tierModules);
-  return SECTIONS.map((section) => ({
+  const auth = useOptionalAuth();
+  const api = config.dataMode === 'api';
+  // API mode: roles of the active membership from the backend session. Plan modules are enforced by the
+  // backend (403 MODULE_NOT_IN_PLAN, shown by ApiQueryView) because the session does not expose the plan.
+  const roles = api ? [...accessFromSession(auth?.session).roles] : demoRoles;
+  return ORG_NAV_SPECS.map((section) => ({
     title: section.title,
     items: section.items.map((spec): NavItem => {
       const allowed = !spec.permission || can(roles, spec.permission);
-      const enabled = !spec.module || (workspace ? moduleEnabled(workspace.tier, spec.module, overrides) : false);
+      const enabled = api || !spec.module || (workspace ? moduleEnabled(workspace.tier, spec.module, overrides) : false);
       return {
         href: spec.href,
         label: spec.label,

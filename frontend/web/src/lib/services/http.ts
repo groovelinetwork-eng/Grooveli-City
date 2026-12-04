@@ -1,47 +1,34 @@
 import type { DataService } from './contracts';
 
 export class ApiNotAvailableError extends Error {
-  constructor(public readonly operation: string, cause?: unknown) {
+  constructor(public readonly operation: string) {
     super(
-      `Backend API is not available for "${operation}". The app is configured for api mode, but NestJS endpoints ` +
-        'for these proposed contracts do not exist yet. No mock fallback is used.',
+      `"${operation}" is not connected to the Grooveli API yet. The app is in API mode, so no request was sent and no mock data is used. ` +
+        'It will be integrated in its roadmap stage (frontend/docs/integration/FEATURE_INVENTORY.md).',
     );
     this.name = 'ApiNotAvailableError';
-    if (cause) (this as { cause?: unknown }).cause = cause;
   }
 }
 
 /**
- * HTTP adapter for `api` mode. Every service operation maps to
- * POST {apiUrl}/{group}/{operation} following the PROPOSED contracts in
- * docs/INTEGRATION_CONTRACTS.md. Requests use credentials: 'include' so a
- * backend-owned cookie session can work; no tokens are stored client-side.
- * Failures surface as ApiNotAvailableError — never a silent mock fallback.
+ * API-mode stand-in for the legacy DataService (demo-store mutations).
+ *
+ * The previous adapter posted every call to a generic `/{group}/{operation}`
+ * route, which the backend does not provide. Integrated features now use the
+ * typed REST client (`@grooveli/frontend-domain/api`) through feature hooks;
+ * everything not yet migrated rejects here, visibly and without network
+ * traffic. Pages for those features are also hidden in API mode by
+ * IntegrationRouteGate, so this is a second line of defence.
  */
-export function createHttpService(apiUrl: string): DataService {
-  const base = apiUrl.replace(/\/$/, '');
+export function createPendingApiService(): DataService {
   return new Proxy({} as DataService, {
     get(_t, group: string) {
       return new Proxy(
         {},
         {
           get(_g, operation: string) {
-            return async (...args: unknown[]) => {
-              const op = `${group}.${operation}`;
-              let res: Response;
-              try {
-                res = await fetch(`${base}/${group}/${operation}`, {
-                  method: 'POST',
-                  credentials: 'include',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ args }),
-                });
-              } catch (err) {
-                throw new ApiNotAvailableError(op, err);
-              }
-              if (!res.ok) throw new ApiNotAvailableError(`${op} (HTTP ${res.status})`);
-              const body = (await res.json()) as { data: unknown };
-              return body.data;
+            return async () => {
+              throw new ApiNotAvailableError(`${group}.${operation}`);
             };
           },
         },

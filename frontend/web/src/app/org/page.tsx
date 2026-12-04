@@ -4,13 +4,15 @@ import Link from 'next/link';
 import { useMemo } from 'react';
 import { ORG_SETUP_STEPS, DEMO_TODAY, ROLE_LABELS, can, formatNaira } from '@grooveli/frontend-domain';
 import { useDemoStore } from '@/lib/store/store';
+import { config } from '@/lib/config';
+import { OrgHome } from '@/components/auth/account-views';
 import { useActiveOrg, useModuleEnabled, useRoles } from '@/lib/store/selectors';
 import { useOrgApplications, useOrgEmployees, useOrgInterviews, useOrgJobs, useOrgId } from '@/lib/store/org-hooks';
 import { Badge, Card, LinkButton, MockNotice, PageHeader, ProgressBar, Stat } from '@/components/ui/primitives';
 import { OrgLogo } from '@/components/ui/avatar';
 import { EnterCityButton } from '@/components/enter-city-button';
 
-export default function OrgDashboard() {
+function DemoOrgDashboard() {
   const { organization, workspace } = useActiveOrg();
   const roles = useRoles();
   const orgId = useOrgId();
@@ -119,4 +121,9 @@ export default function OrgDashboard() {
       </div>
     </div>
   );
+}
+
+/** Mock mode: demo dashboard. API mode: real roles and access only (module data connects in Steps 5–9). */
+export default function OrgDashboard() {
+  return config.dataMode === 'api' ? <OrgHome /> : <DemoOrgDashboard />;
 }

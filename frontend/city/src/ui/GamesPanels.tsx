@@ -18,6 +18,14 @@ export function AvailabilityBadge({ value }: { value: GameAvailability }) {
   return <span className={`game-badge is-${value}`}>{AVAILABILITY_LABEL[value]}</span>;
 }
 
+type CatalogueStatus = 'loading' | 'error' | 'ready';
+
+function CatalogueBadge({ listing, status }: { listing: GameListing | undefined; status: CatalogueStatus }) {
+  if (status === 'loading') return <span className="game-badge is-maintenance">Checking availability…</span>;
+  if (status === 'error') return <span className="game-badge is-maintenance">Availability unavailable</span>;
+  return <AvailabilityBadge value={displayAvailability(listing)} />;
+}
+
 /** Small illustrated preview of each game (inline SVG, decorative). */
 export function GameArt({ id, size = 'large' }: { id: GameId; size?: 'large' | 'small' }) {
   const accent = GAME_CATALOGUE[id].accent;
@@ -123,11 +131,11 @@ export function GameArt({ id, size = 'large' }: { id: GameId; size?: 'large' | '
   );
 }
 
-export function GamePanel({ id, listing, onClose, onAllGames }: { id: GameId; listing: GameListing | undefined; onClose: () => void; onAllGames: () => void }) {
+export function GamePanel({ id, listing, status: catalogueStatus = 'ready', onClose, onAllGames }: { id: GameId; listing: GameListing | undefined; status?: CatalogueStatus; onClose: () => void; onAllGames: () => void }) {
   const g = GAME_CATALOGUE[id];
   const status = displayAvailability(listing);
   return (
-    <Panel title={g.title} subtitle={<AvailabilityBadge value={status} />} onClose={onClose}>
+    <Panel title={g.title} subtitle={<CatalogueBadge listing={listing} status={catalogueStatus} />} onClose={onClose}>
       <div className="game-panel" style={{ ['--game-accent' as string]: g.accent }}>
         <GameArt id={id} />
         <p className="game-tagline">{g.tagline}</p>
@@ -143,7 +151,11 @@ export function GamePanel({ id, listing, onClose, onAllGames }: { id: GameId; li
           </div>
         </dl>
         <div className="game-status" role="status">
-          {status === 'maintenance' ? (
+          {catalogueStatus === 'loading' ? (
+            <p role="status">Checking whether {g.title} is available… No game can be launched before availability is confirmed.</p>
+          ) : catalogueStatus === 'error' ? (
+            <p role="status">The games service could not confirm availability. No game can be launched, and no session or match was created.</p>
+          ) : status === 'maintenance' ? (
             <p>
               <strong>{g.title} is temporarily unavailable.</strong> {listing?.message ?? 'Please check back later.'}
             </p>
@@ -168,26 +180,27 @@ export function GamePanel({ id, listing, onClose, onAllGames }: { id: GameId; li
   );
 }
 
-export function GamesHubPanel({ listings, onSelect, onClose }: { listings: GameListing[]; onSelect: (id: GameId) => void; onClose: () => void }) {
+export function GamesHubPanel({ listings, status = 'ready', onSelect, onClose }: { listings: GameListing[]; status?: CatalogueStatus; onSelect: (id: GameId) => void; onClose: () => void }) {
   const byId = new Map(listings.map((l) => [l.id, l]));
   return (
     <Panel title="Grooveli Games Hub" subtitle="Play · Relax · Connect" onClose={onClose} wide>
       <p>
-        Take a break between career moves: board, table and puzzle games to play with colleagues and new connections. The Games Zone is open to explore — the
-        games themselves are on the way.
+        Take a break between career moves: board, table and puzzle games to play with colleagues and new connections. The Games Zone is open to explore — game
+        sessions are not available in this frontend.
       </p>
+      {status !== 'ready' ? <p className="notice small" role="status">{status === 'loading' ? 'Checking game availability…' : 'The games service did not confirm availability.'}</p> : null}
       <ul className="games-grid">
         {GAME_IDS.map((id) => {
           const g = GAME_CATALOGUE[id];
           return (
             <li key={id}>
-              <button type="button" className="game-card" onClick={() => onSelect(id)} aria-label={`${g.title}: ${AVAILABILITY_LABEL[displayAvailability(byId.get(id))]}. ${g.tagline}. Show details.`}>
+              <button type="button" className="game-card" onClick={() => onSelect(id)} aria-label={`${g.title}: ${status === 'ready' ? AVAILABILITY_LABEL[displayAvailability(byId.get(id))] : status === 'loading' ? 'checking availability' : 'availability unavailable'}. ${g.tagline}. Show details.`}>
                 <GameArt id={id} size="small" />
                 <span className="game-card-title">{g.title}</span>
                 <span className="game-card-sub">
                   {players(id)} · {g.tagline}
                 </span>
-                <AvailabilityBadge value={displayAvailability(byId.get(id))} />
+                <CatalogueBadge listing={byId.get(id)} status={status} />
               </button>
             </li>
           );

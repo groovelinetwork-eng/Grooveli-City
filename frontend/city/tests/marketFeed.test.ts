@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { marketSnapshotSchema, parseMarketSnapshot, type MarketSnapshot } from '@grooveli/frontend-domain/public';
-import { HttpMarketsAdapter, MOCK_INSTRUMENTS, MockMarketsAdapter, marketsBoardModel, mockSnapshot, safeFeedUrl, type MarketsAdapter } from '../src/services/markets';
+import { createMarketsAdapter, HttpMarketsAdapter, MOCK_INSTRUMENTS, MockMarketsAdapter, marketsBoardModel, mockSnapshot, safeFeedUrl, type MarketsAdapter } from '../src/services/markets';
 import { useMarketFeed } from '../src/services/useMarketFeed';
 
 const T0 = new Date('2026-11-10T14:00:00Z');
@@ -123,12 +123,22 @@ describe('board model', () => {
 });
 
 describe('useMarketFeed', () => {
-  it('falls back to labelled simulated data when the live feed fails', async () => {
+  it('does not replace an API feed failure with simulated prices', async () => {
     const failing: MarketsAdapter = { kind: 'http', fetchSnapshot: async () => Promise.reject(new Error('Market feed responded 503')) };
     const { result, unmount } = renderHook(() => useMarketFeed(failing, 60000));
-    await waitFor(() => expect(result.current.status).toBe('fallback'));
-    expect(result.current.snapshot?.simulated).toBe(true);
+    await waitFor(() => expect(result.current.status).toBe('error'));
+    expect(result.current.snapshot).toBeNull();
     expect(result.current.error).toMatch(/503/);
+    unmount();
+  });
+
+  it('keeps API mode unavailable without a feed and ignores configured feed URLs in mock mode', async () => {
+    expect(createMarketsAdapter(null, 'api').kind).toBe('unavailable');
+    expect(createMarketsAdapter('https://example.test/markets', 'mock').kind).toBe('mock');
+    const adapter = createMarketsAdapter(null, 'api');
+    const { result, unmount } = renderHook(() => useMarketFeed(adapter, 60000));
+    await waitFor(() => expect(result.current.status).toBe('unavailable'));
+    expect(result.current.snapshot).toBeNull();
     unmount();
   });
 

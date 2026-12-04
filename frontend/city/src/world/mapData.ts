@@ -86,9 +86,9 @@ const inset = (b: AABB, d: number): AABB => ({ minX: b.minX + d, maxX: b.maxX - 
 
 let cached: CityMapModel | null = null;
 
-export function cityMapModel(): CityMapModel {
-  if (cached) return cached;
-  const buildings: MapBuilding[] = ALL_BUILDINGS.filter((b) => b.style !== 'flat' && b.h > 0).map((b) => {
+export function cityMapModel(placedBuildings: PlacedBuilding[] = ALL_BUILDINGS): CityMapModel {
+  if (placedBuildings === ALL_BUILDINGS && cached) return cached;
+  const buildings: MapBuilding[] = placedBuildings.filter((b) => b.style !== 'flat' && b.h > 0).map((b) => {
     const landmark = !!b.entrance;
     return {
       id: b.id,
@@ -120,7 +120,7 @@ export function cityMapModel(): CityMapModel {
   });
   const parkBlock = blockBounds(PARK_BLOCK);
   const props = buildCityProps();
-  cached = {
+  const model: CityMapModel = {
     bounds: WORLD_BOUNDS,
     roads: ROADS.filter((r) => !r.minor),
     minorStreets: MINOR_STREETS,
@@ -141,7 +141,8 @@ export function cityMapModel(): CityMapModel {
     // street-level trees only (roof gardens sit on building footprints)
     trees: props.trees.filter((t) => t.y < 1).map((t) => ({ x: t.x, z: t.z })),
   };
-  return cached;
+  if (placedBuildings === ALL_BUILDINGS) cached = model;
+  return model;
 }
 
 /** District whose block contains a world point (no street margin; for map hit-testing). */

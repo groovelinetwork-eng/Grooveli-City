@@ -1,25 +1,55 @@
 import { useState, type ReactNode } from 'react';
 import { formatPrice } from '../services/markets';
 import type { MarketFeedState } from '../services/useMarketFeed';
-import { DISTRICTS, PUBLIC_TOP_JOBS, SKILL_CHALLENGES, formatDate, formatDateTime, getDistrict, type CityEvent, type CityIntent, type DistrictId, type OrgArea, type PresenceProjection, type PublicHqProjection } from '@grooveli/frontend-domain/public';
+import { DISTRICTS, PUBLIC_TOP_JOBS, SKILL_CHALLENGES, formatDate, formatDateTime, getDistrict, type CityIntent, type DistrictId, type OrgArea, type PresenceProjection, type PublicHqProjection } from '@grooveli/frontend-domain/public';
 import { webHref, type CitySettings } from '../app/settings';
 import { cityConfig } from '../app/config';
-import { stationIntent, stationsFor, type InteriorKind, type Station } from '../app/interiors';
+import { stationGroupsFor, stationIntent, type InteriorKind, type Station } from '../app/interiors';
 import type { CityIdentity } from '../services/identity';
 import { eventsIn, type WorldData } from '../services/world-data';
-import { PLACED_BUILDINGS, type Interactable } from '../world/layout';
+import { PLACED_BUILDINGS, type Interactable, type PlacedBuilding } from '../world/layout';
 import { Panel, SimTag, WebLink } from './Panel';
+import { CITY_API_MODE, CITY_CAREER_FIXTURES_PENDING, PENDING_TEXT, PENDING_TITLE } from '../app/liveData';
 
-export function DistrictPanel({ district, data, onClose, onEnter }: { district: DistrictId; data: WorldData; onClose: () => void; onEnter: (buildingId: string) => void }) {
+/** Used only for career guidance that has no supported public city endpoint. */
+export function PendingNotice({ children }: { children?: ReactNode }) {
+  return (
+    <p className="notice small" role="status">
+      <strong>{PENDING_TITLE}.</strong> {children ?? PENDING_TEXT}
+    </p>
+  );
+}
+
+export function DistrictPanel({
+  district,
+  data,
+  buildings = PLACED_BUILDINGS,
+  onClose,
+  onEnter,
+  onOpenOrganization,
+}: {
+  district: DistrictId;
+  data: WorldData;
+  buildings?: PlacedBuilding[];
+  onClose: () => void;
+  onEnter: (buildingId: string) => void;
+  onOpenOrganization?: (organizationId: string) => void;
+}) {
   const d = getDistrict(district);
   const events = eventsIn(data, district);
-  const buildings = PLACED_BUILDINGS.filter((b) => b.district === district && b.enterable);
+  const districtBuildings = buildings.filter((b) => b.district === district && b.enterable && !b.decor);
+  const representedIds = new Set(districtBuildings.flatMap((b) => b.organizationId ? [b.organizationId] : []));
+  const otherOrganizations = data.hqs.filter((hq) => hq.organization.district === district && !representedIds.has(hq.organization.id));
   const jobs = data.jobCounts[district] ?? 0;
   return (
     <Panel title={d.name} subtitle={d.tagline} onClose={onClose}>
       <p>{d.description}</p>
       {d.industries.length ? <p className="muted small">{d.industries.join(' · ')}</p> : null}
-      {d.industries.length ? <p className="small">{jobs} open roles in this district (synthetic)</p> : null}
+      {data.status === 'loading' ? <p className="notice small" role="status">Loading public city information…</p> : null}
+      {data.status === 'error' ? <p className="notice small" role="status">Public city information could not be loaded. The city layout remains available.</p> : null}
+      {data.status === 'ready' && d.industries.length ? (
+        <p className="small">{jobs} public roles in this district{data.source === 'api' ? '' : ' (synthetic)'}</p>
+      ) : null}
       <div className="btn-col">
         {d.actions.map((a) => (
           <WebLink key={a.label} href={webHref(a.intent, district)} primary>
@@ -27,16 +57,34 @@ export function DistrictPanel({ district, data, onClose, onEnter }: { district: 
           </WebLink>
         ))}
       </div>
-      {buildings.length ? (
+      {districtBuildings.length ? (
         <>
           <h3>Buildings you can enter</h3>
           <div className="btn-col">
-            {buildings.map((b) => (
+            {districtBuildings.map((b) => (
               <button key={b.id} type="button" className="city-btn" onClick={() => onEnter(b.id)}>
                 🚪 {b.name}
               </button>
             ))}
           </div>
+        </>
+      ) : null}
+      {otherOrganizations.length ? (
+        <>
+          <h3>Other public companies</h3>
+          <ul className="list">
+            {otherOrganizations.map((hq) => (
+              <li key={hq.organization.id}>
+                <strong>{hq.organization.name}</strong>
+                <div className="row-btns">
+                  {onOpenOrganization ? (
+                    <button type="button" className="city-btn" onClick={() => onOpenOrganization(hq.organization.id)}>Open in city</button>
+                  ) : null}
+                  <WebLink href={webHref({ type: 'viewOrganization', organizationId: hq.organization.id }, district)}>Company profile</WebLink>
+                </div>
+              </li>
+            ))}
+          </ul>
         </>
       ) : null}
       {events.length ? (
@@ -56,15 +104,33 @@ export function DistrictPanel({ district, data, onClose, onEnter }: { district: 
   );
 }
 
-export function BuildingPanel({ target, hq, onClose, onEnter }: { target: Extract<Interactable, { kind: 'building' }>; hq: PublicHqProjection | null; onClose: () => void; onEnter: () => void }) {
+export function BuildingPanel({
+  target,
+  hq,
+  onClose,
+  onEnter,
+  apiMode = false,
+  queryStatus = 'ready',
+}: {
+  target: Extract<Interactable, { kind: 'building' }>;
+  hq: PublicHqProjection | null;
+  onClose: () => void;
+  onEnter: () => void;
+  apiMode?: boolean;
+  queryStatus?: 'loading' | 'error' | 'ready';
+}) {
   const b = target.building;
+  const canEnter = !apiMode || hq !== null || b.district === 'apartment' || b.district === 'ai-center';
   return (
     <Panel title={b.name} subtitle={hq ? hq.organization.tagline : getDistrict(b.district).name} onClose={onClose}>
+      {queryStatus === 'loading' && !hq ? <p className="notice small" role="status">Loading public headquarters information…</p> : null}
+      {queryStatus === 'error' && !hq ? <p className="notice small" role="status">Public headquarters information could not be loaded.</p> : null}
+      {queryStatus === 'error' && hq ? <p className="notice small" role="status">Detailed headquarters data could not be refreshed; showing the public city snapshot.</p> : null}
       {hq ? (
         <>
           <p>{hq.organization.description}</p>
           <p className="small">
-            {hq.vacancies.length} open roles · {hq.organization.industry} {hq.organization.verified ? '· verified (demo)' : '· unverified'}
+            {hq.vacancies.length} open roles · {hq.organization.industry} {hq.organization.verified ? (apiMode ? '· verified' : '· verified (demo)') : '· unverified'}
           </p>
         </>
       ) : b.district === 'apartment' ? (
@@ -73,11 +139,49 @@ export function BuildingPanel({ target, hq, onClose, onEnter }: { target: Extrac
         <p>Your career companion lives here — guidance, job discovery, CV help and interview practice.</p>
       )}
       <div className="btn-col">
-        <button type="button" className="city-btn city-btn-primary" onClick={onEnter}>
+        <button type="button" className="city-btn city-btn-primary" onClick={onEnter} disabled={!canEnter}>
           🚪 Enter {hq ? 'headquarters' : ''}
         </button>
         {hq ? <WebLink href={webHref({ type: 'viewOrganization', organizationId: hq.organization.id }, b.district)}>Company profile</WebLink> : null}
       </div>
+    </Panel>
+  );
+}
+
+export function OrganizationPanel({
+  hq,
+  queryStatus,
+  onClose,
+}: {
+  hq: PublicHqProjection | null;
+  queryStatus: 'loading' | 'error' | 'ready';
+  onClose: () => void;
+}) {
+  const district = hq?.organization.district ?? 'corporate';
+  return (
+    <Panel title={hq?.organization.name ?? 'Company headquarters'} subtitle={hq ? getDistrict(district).name : undefined} onClose={onClose}>
+      {queryStatus === 'loading' && !hq ? <p className="notice small" role="status">Loading public company information…</p> : null}
+      {queryStatus === 'error' && !hq ? <p className="notice small" role="status">Public company information could not be loaded.</p> : null}
+      {queryStatus === 'error' && hq ? <p className="notice small" role="status">Detailed company information could not be refreshed; showing the public city snapshot.</p> : null}
+      {hq ? (
+        <>
+          <p>{hq.organization.description}</p>
+          <p className="small">{hq.vacancies.length} public open roles · {hq.organization.industry}</p>
+          {hq.vacancies.length ? (
+            <ul className="list">
+              {hq.vacancies.map((vacancy) => (
+                <li key={vacancy.id}>
+                  <a href={webHref({ type: 'viewJob', jobId: vacancy.id }, district)}>{vacancy.title}</a>
+                  <span className="muted small"> · {vacancy.department} · {vacancy.workMode}</span>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="muted">No public openings are listed right now.</p>}
+          <div className="btn-col">
+            <WebLink href={webHref({ type: 'viewOrganization', organizationId: hq.organization.id }, district)}>Company profile</WebLink>
+          </div>
+        </>
+      ) : null}
     </Panel>
   );
 }
@@ -107,6 +211,7 @@ function AudienceLinks({ groups, district }: { groups: [Audience, [string, CityI
   );
 }
 
+/** HQ stations whose body is organisation business data (profile, notices, roles, people). */
 function HqStationBody({ id, hq, onCheckIn, checkedIn }: { id: string; hq: PublicHqProjection; onCheckIn: () => void; checkedIn: boolean }) {
   const o = hq.organization;
   const district = o.district;
@@ -117,7 +222,7 @@ function HqStationBody({ id, hq, onCheckIn, checkedIn }: { id: string; hq: Publi
         <>
           <p>{o.description}</p>
           <p className="small">
-            {o.industry} · {o.size} people · {o.workArrangements.join(', ')} {o.verified ? '· verified (demo)' : '· unverified'}
+            {o.industry} · {o.size} people · {o.workArrangements.join(', ')} {o.verified ? (CITY_API_MODE ? '· verified' : '· verified (demo)') : '· unverified'}
           </p>
           {checkedIn ? (
             <p className="notice small" role="status">
@@ -411,10 +516,10 @@ const AI_PRIMARY_LABEL: Record<string, string> = {
   pathway: 'Plan with skills',
 };
 
-/** AI Career Center station content. No AI output is generated in the city; the web assistant is a labelled rule-based demo. */
-function AiStationBody({ id, identity }: { id: string; identity: CityIdentity }) {
+/** AI Career Center station content. No AI output is generated in the city. */
+function AiStationBody({ id, identity, data }: { id: string; identity: CityIdentity; data: WorldData }) {
   const first = identity.displayName.split(' ')[0];
-  const guest = identity.source === 'guest';
+  const authenticated = identity.source === 'session' || identity.source === 'bridge';
   const more = (links: [string, CityIntent][]) => (
     <div className="btn-col">
       {links.map(([label, intent]) => (
@@ -429,7 +534,7 @@ function AiStationBody({ id, identity }: { id: string; identity: CityIdentity })
       return (
         <>
           <p>
-            GROOVELI ASSISTANT — Welcome{guest ? '' : ` back, ${first}`}. Ask about roles, your CV, skills or deadlines; your matches, applications, interviews and
+            GROOVELI ASSISTANT — Welcome{authenticated ? ` back, ${first}` : ''}. Ask about roles, your CV, skills or deadlines; your matches, applications, interviews and
             recommended missions are waiting in the Career Center. <SimTag>rule-based, no AI</SimTag>
           </p>
           {more([
@@ -484,7 +589,7 @@ function AiStationBody({ id, identity }: { id: string; identity: CityIdentity })
       return (
         <>
           <p>Skills assessment: take a skill challenge and see where you stand. Questions, scoring and results live in Grooveli web.</p>
-          <p className="small">Challenges: {SKILL_CHALLENGES.map((c) => c.skill).join(', ')}.</p>
+          {CITY_CAREER_FIXTURES_PENDING ? null : <p className="small">Challenges: {SKILL_CHALLENGES.map((c) => c.skill).join(', ')}.</p>}
           {more([['Learning', { type: 'openLearning' }]])}
         </>
       );
@@ -492,14 +597,30 @@ function AiStationBody({ id, identity }: { id: string; identity: CityIdentity })
       return (
         <>
           <p>Career intelligence: open opportunities, roles by district, missions, skill challenges and — when you&apos;re signed in — your level.</p>
-          <ul className="list">
-            {PUBLIC_TOP_JOBS.slice(0, 5).map((j) => (
-              <li key={j.id}>
-                <a href={webHref({ type: 'viewJob', jobId: j.id }, 'ai-center')}>{j.title}</a>
-                <span className="muted small"> · {getDistrict(j.district).name} · {j.workMode}</span>
-              </li>
-            ))}
-          </ul>
+          {data.status !== 'ready' ? (
+            <p className="notice small" role="status">{data.status === 'loading' ? 'Loading public opportunities…' : 'Public opportunities could not be loaded.'}</p>
+          ) : data.source === 'api' ? (
+            <ul className="list">
+              {data.hqs.flatMap((hq) => hq.vacancies.map((vacancy) => ({ hq, vacancy }))).slice(0, 5).map(({ hq, vacancy }) => (
+                <li key={`${hq.organization.id}:${vacancy.id}`}>
+                  <a href={webHref({ type: 'viewJob', jobId: vacancy.id }, hq.organization.district)}>{vacancy.title}</a>
+                  <span className="muted small"> · {hq.organization.name} · {getDistrict(hq.organization.district).name}</span>
+                </li>
+              ))}
+              {data.hqs.every((hq) => hq.vacancies.length === 0) ? <li className="muted">No public openings are listed right now.</li> : null}
+            </ul>
+          ) : CITY_CAREER_FIXTURES_PENDING ? (
+            <PendingNotice />
+          ) : (
+            <ul className="list">
+              {PUBLIC_TOP_JOBS.slice(0, 5).map((j) => (
+                <li key={j.id}>
+                  <a href={webHref({ type: 'viewJob', jobId: j.id }, 'ai-center')}>{j.title}</a>
+                  <span className="muted small"> · {getDistrict(j.district).name} · {j.workMode}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           {more([
             ['Achievements', { type: 'openAchievements' }],
             ['My dashboard', { type: 'openDashboard' }],
@@ -529,13 +650,32 @@ function AiStationBody({ id, identity }: { id: string; identity: CityIdentity })
   }
 }
 
-export function StationPanel({ kind, station, hq, identity, onClose }: { kind: InteriorKind; station: Station; hq: PublicHqProjection | null; identity: CityIdentity; onClose: () => void }) {
+export function StationPanel({
+  kind,
+  station,
+  hq,
+  identity,
+  data,
+  queryStatus = 'ready',
+  onClose,
+}: {
+  kind: InteriorKind;
+  station: Station;
+  hq: PublicHqProjection | null;
+  identity: CityIdentity;
+  data?: WorldData;
+  queryStatus?: 'loading' | 'error' | 'ready';
+  onClose: () => void;
+}) {
   const intent = stationIntent(kind, station.id, hq);
   const [checkedIn, setCheckedIn] = useState(false);
   const district: DistrictId = kind === 'hq' ? hq?.organization.district ?? 'corporate' : kind === 'apartment' ? 'apartment' : 'ai-center';
   const guest = identity.source === 'guest';
   return (
     <Panel title={`${station.icon} ${station.label}`} subtitle={kind === 'hq' ? hq?.organization.name : getDistrict(district).name} onClose={onClose}>
+      {kind === 'hq' && queryStatus === 'loading' && !hq ? <p className="notice small" role="status">Loading public headquarters information…</p> : null}
+      {kind === 'hq' && queryStatus === 'error' && !hq ? <p className="notice small" role="status">Public headquarters information could not be loaded.</p> : null}
+      {kind === 'hq' && queryStatus === 'error' && hq ? <p className="notice small" role="status">Detailed headquarters data could not be refreshed; showing the public city snapshot.</p> : null}
       {kind === 'hq' && hq ? <HqStationBody id={station.id} hq={hq} checkedIn={checkedIn} onCheckIn={() => setCheckedIn(true)} /> : null}
       {kind === 'apartment' ? (
         <p>
@@ -552,7 +692,7 @@ export function StationPanel({ kind, station, hq, identity, onClose }: { kind: I
                   : 'Check notifications about applications, interviews and missions.'}
         </p>
       ) : null}
-      {kind === 'ai-center' ? <AiStationBody id={station.id} identity={identity} /> : null}
+      {kind === 'ai-center' ? <AiStationBody id={station.id} identity={identity} data={data ?? { hqs: [], events: [], jobCounts: {}, source: 'pending', status: 'loading', unsupportedItems: 0 }} /> : null}
       {guest && kind !== 'hq' ? <p className="small muted">You&apos;re exploring as a guest — you&apos;ll be asked to sign in on the web.</p> : null}
       <div className="btn-col">
         <WebLink href={webHref(intent, district)} primary>
@@ -563,17 +703,58 @@ export function StationPanel({ kind, station, hq, identity, onClose }: { kind: I
   );
 }
 
+/**
+ * Room toolbar. HQ stations are grouped (Visit, Careers, Workplace, Members only) with
+ * visible captions; restricted groups keep a lock. Icons stay compact, and a hint line
+ * names the hovered or focused station (mouse, keyboard and touch alike), so names are
+ * never hidden behind tooltips that would clip inside the scrolling bar on small screens.
+ */
 export function StationList({ kind, onPick }: { kind: InteriorKind; onPick: (s: Station) => void }) {
+  const [hint, setHint] = useState<Station | null>(null);
+  const groups = stationGroupsFor(kind);
+  const clear = (s: Station) => setHint((h) => (h?.id === s.id ? null : h));
   return (
-    <ul className="station-list" aria-label="Things in this room">
-      {stationsFor(kind).map((s) => (
-        <li key={s.id}>
-          <button type="button" className="city-btn station-btn" onClick={() => onPick(s)} aria-label={s.label} title={s.label}>
-            <span aria-hidden="true">{s.icon}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
+    <div className="station-toolbar" role="group" aria-label="Things in this room">
+      <p className="station-hint" aria-hidden="true">
+        {hint ? `${hint.icon} ${hint.label}` : kind === 'hq' ? 'Choose a place to visit' : 'Things in this room'}
+      </p>
+      <div className="station-groups">
+        {groups.map(({ group, stations }) => (
+          <div
+            key={group?.id ?? 'all'}
+            className={`station-group${group?.restricted ? ' is-restricted' : ''}`}
+            role={group ? 'group' : undefined}
+            aria-label={group ? (group.restricted ? `${group.label} — opens staff tools that check your access` : group.label) : undefined}
+          >
+            {group ? (
+              <span className="station-group-label" aria-hidden="true">
+                {group.restricted ? '🔒 ' : ''}
+                {group.label}
+              </span>
+            ) : null}
+            <ul className="station-list">
+              {stations.map((s) => (
+                <li key={s.id}>
+                  <button
+                    type="button"
+                    className="city-btn station-btn"
+                    onClick={() => onPick(s)}
+                    onPointerEnter={() => setHint(s)}
+                    onPointerLeave={() => clear(s)}
+                    onFocus={() => setHint(s)}
+                    onBlur={() => clear(s)}
+                    aria-label={s.label}
+                    title={s.label}
+                  >
+                    <span aria-hidden="true">{s.icon}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -606,6 +787,16 @@ export function PlacesPanel({ onClose, onTravel, onGames }: { onClose: () => voi
 }
 
 export function PeoplePanel({ people, onClose }: { people: PresenceProjection[]; onClose: () => void }) {
+  if (CITY_API_MODE) {
+    return (
+      <Panel title="People nearby" onClose={onClose}>
+        <PendingNotice>Live presence needs a realtime backend that doesn&apos;t exist yet, so no people are listed. Figures walking in the city are ambient decoration.</PendingNotice>
+        <div className="btn-col">
+          <WebLink href={webHref({ type: 'openSocial' })}>Events & communities</WebLink>
+        </div>
+      </Panel>
+    );
+  }
   return (
     <Panel title="People nearby" subtitle={<SimTag>Simulated presence — not live players</SimTag>} onClose={onClose}>
       <p className="small muted">
@@ -685,13 +876,17 @@ export function MarketsPanel({ feed, onClose }: { feed: MarketFeedState; onClose
   const status =
     feed.status === 'loading'
       ? 'Loading…'
-      : s?.simulated
+      : feed.status === 'unavailable'
+        ? 'Feed unavailable'
+        : feed.status === 'error'
+          ? 'Live feed unavailable'
+          : s?.simulated
         ? 'Simulated demo data'
         : s?.delayedMinutes
           ? `Live feed · delayed ${s.delayedMinutes} min`
           : 'Live feed · real time';
   return (
-    <Panel title="Global Markets" subtitle={s?.simulated || !s ? <SimTag>{status}</SimTag> : status} onClose={onClose}>
+    <Panel title="Global Markets" subtitle={s?.simulated ? <SimTag>{status}</SimTag> : status} onClose={onClose}>
       {s ? (
         <>
           <table className="markets-table">
@@ -725,9 +920,11 @@ export function MarketsPanel({ feed, onClose }: { feed: MarketFeedState; onClose
           </p>
         </>
       ) : (
-        <p className="muted">Loading market data…</p>
+        <p className="muted">{feed.status === 'loading' ? 'Loading market data…' : 'No market figures are available.'}</p>
       )}
       {feed.status === 'fallback' ? <p className="small">The live market feed is unavailable right now, so the board shows simulated figures.</p> : null}
+      {feed.status === 'unavailable' ? <p className="small">The backend market provider is not configured. No simulated prices are shown in API mode.</p> : null}
+      {feed.status === 'error' ? <p className="small">The live market feed did not return usable data. No simulated prices are shown in API mode.</p> : null}
       {s?.simulated ? (
         <p className="small muted">These figures come from Grooveli&apos;s built-in demo feed for fictional companies. They change over time but are not real market prices.</p>
       ) : null}
@@ -778,6 +975,9 @@ export function MenuPanel({
   onZoom,
   onRotate,
   homeHref,
+  notificationsHref,
+  messagesHref,
+  accountHref,
   map,
 }: {
   onClose: () => void;
@@ -788,6 +988,9 @@ export function MenuPanel({
   /** Rotate the city view (+1 right, −1 left, 0 reset to north); absent inside buildings. */
   onRotate?: (dir: 1 | -1 | 0) => void;
   homeHref: string;
+  notificationsHref?: string;
+  messagesHref?: string;
+  accountHref?: string;
   map: ReactNode;
 }) {
   return (
@@ -823,6 +1026,9 @@ export function MenuPanel({
             </button>
           </div>
         ) : null}
+        {notificationsHref ? <a className="city-btn" href={notificationsHref}>🔔 Notifications</a> : null}
+        {messagesHref ? <a className="city-btn" href={messagesHref}>💬 Messages</a> : null}
+        {accountHref ? <a className="city-btn" href={accountHref}>👤 Account & settings</a> : null}
         <a className="city-btn" href={homeHref}>
           ↩ Grooveli web
         </a>
@@ -833,13 +1039,20 @@ export function MenuPanel({
   );
 }
 
-/** City notifications: upcoming public events (synthetic fixtures). */
-export function NotificationsPanel({ events, onClose }: { events: CityEvent[]; onClose: () => void }) {
+/** City event notifications use the backend projection in API mode. */
+export function NotificationsPanel({ data, onClose }: { data: WorldData; onClose: () => void }) {
+  const { events } = data;
   const sorted = [...events].sort((a, b) => a.start.localeCompare(b.start));
   return (
-    <Panel title="Notifications" subtitle={<>Upcoming city events · <SimTag>demo data</SimTag></>} onClose={onClose}>
-      {sorted.length === 0 ? (
-        <p className="muted">Nothing new.</p>
+    <Panel
+      title="Notifications"
+      subtitle={data.source === 'api' ? 'Upcoming public events · backend data' : <>Upcoming city events · <SimTag>demo data</SimTag></>}
+      onClose={onClose}
+    >
+      {data.status !== 'ready' ? (
+        <p className="notice small" role="status">{data.status === 'loading' ? 'Loading public events…' : 'Public events could not be loaded.'}</p>
+      ) : sorted.length === 0 ? (
+        <p className="muted">{data.source === 'api' ? 'No upcoming public events.' : 'Nothing new.'}</p>
       ) : (
         <ul className="list">
           {sorted.map((e) => (

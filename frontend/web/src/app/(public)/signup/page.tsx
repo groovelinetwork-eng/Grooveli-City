@@ -5,6 +5,8 @@ import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { getService } from '@/lib/services';
 import { useAction } from '@/lib/hooks/use-action';
+import { config } from '@/lib/config';
+import { ApiSignupForm } from '@/components/auth/auth-forms';
 import { Button, MockNotice } from '@/components/ui/primitives';
 import { ChoiceChips, Checkbox, TextField } from '@/components/ui/form';
 
@@ -77,7 +79,8 @@ function SignupForm() {
 export default function SignupPage() {
   return (
     <Suspense fallback={null}>
-      <SignupForm />
+      {/* API mode: real backend authentication. Mock mode: demo persona sign-in (no credentials). */}
+      {config.dataMode === 'api' ? <ApiSignupForm /> : <SignupForm />}
     </Suspense>
   );
 }

@@ -297,7 +297,7 @@ function SignTower({ b, night }: { b: PlacedBuilding; night: boolean }) {
   );
 }
 
-function Mall({ b, night, topJobs }: { b: PlacedBuilding; night: boolean; topJobs: { title: string; count: number }[] }) {
+function Mall({ b, night, topJobs, topJobsStatus }: { b: PlacedBuilding; night: boolean; topJobs: { title: string; count: number }[]; topJobsStatus: 'loading' | 'error' | 'ready' }) {
   const deck = useMemo(() => repeatOf(deckTexture(night), b.w / 3, b.d / 3), [night, b.w, b.d]);
   const railMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#bfe6ff', transparent: true, opacity: 0.45 }), []);
   return (
@@ -341,7 +341,7 @@ function Mall({ b, night, topJobs }: { b: PlacedBuilding; night: boolean; topJob
       </mesh>
       {/* Today's Top Jobs screen standing on the terrace */}
       {/* "Today's Top Jobs" screen: upright rooftop billboard in the terrace's reserved corner */}
-      <RooftopBillboard map={topJobsBoard(topJobs)} w={12} h={6.6} roofY={b.h + 0.21} x={-b.w / 2 + 9.2} z={b.d / 2 - 5.2} frame="#0b1730" night={night} />
+      <RooftopBillboard map={topJobsBoard(topJobs, topJobsStatus)} w={12} h={6.6} roofY={b.h + 0.21} x={-b.w / 2 + 9.2} z={b.d / 2 - 5.2} frame="#0b1730" night={night} />
       {[-4, 4].map((x) => (
         <mesh key={x} position={[-b.w / 2 + 9.2 + x, b.h + 0.7, b.d / 2 - 4.6]}>
           <boxGeometry args={[0.25, 1.2, 0.25]} />
@@ -552,6 +552,7 @@ export const Building = memo(function Building({
   b,
   night,
   topJobs,
+  topJobsStatus = 'ready',
   highlight,
   labels,
   labelPortal,
@@ -565,6 +566,7 @@ export const Building = memo(function Building({
   b: PlacedBuilding;
   night: boolean;
   topJobs: { title: string; count: number }[];
+  topJobsStatus?: 'loading' | 'error' | 'ready';
   highlight: boolean;
   labels: boolean;
   labelPortal: LabelPortal;
@@ -582,7 +584,7 @@ export const Building = memo(function Building({
   const body = (() => {
     switch (b.style) {
       case 'glassOffice':
-        return <GlassOffice b={b} night={night} billboard={b.id === 'b-kestrel' ? <Board map={hqBillboard('Kestrel Systems')} w={b.w * 0.78} h={(b.h - 4.2) * 0.62} position={[-b.w * 0.04, 4.2 + (b.h - 4.2) * 0.42, b.d / 2 + 0.25]} night={night} /> : null} />;
+        return <GlassOffice b={b} night={night} billboard={b.id === 'b-kestrel' ? <Board map={hqBillboard(b.name.replace(/ HQ$/, ''))} w={b.w * 0.78} h={(b.h - 4.2) * 0.62} position={[-b.w * 0.04, 4.2 + (b.h - 4.2) * 0.42, b.d / 2 + 0.25]} night={night} /> : null} />;
       case 'markets':
         return <Markets b={b} night={night} near={featureNear} pulse={featurePulse} onFeature={onFeature} markets={markets ?? null} />;
       case 'hospital':
@@ -590,7 +592,7 @@ export const Building = memo(function Building({
       case 'signTower':
         return <SignTower b={b} night={night} />;
       case 'mall':
-        return <Mall b={b} night={night} topJobs={topJobs} />;
+        return <Mall b={b} night={night} topJobs={topJobs} topJobsStatus={topJobsStatus} />;
       case 'roundTower':
         return <RoundTower b={b} night={night} />;
       case 'billboardBlock':

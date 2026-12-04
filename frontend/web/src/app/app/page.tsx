@@ -9,13 +9,15 @@ import {
   rankJobs,
 } from '@grooveli/frontend-domain';
 import { useDemoStore } from '@/lib/store/store';
+import { config } from '@/lib/config';
+import { AccountHome } from '@/components/auth/account-views';
 import { candidateApplications, objectiveDone, profileStrength, useCareerProgress } from '@/lib/store/selectors';
 import { Badge, Card, LinkButton, ProgressBar, Stat } from '@/components/ui/primitives';
 import { AvatarFigure } from '@/components/ui/avatar';
 import { FitBadge } from '@/components/jobs/job-components';
 import { EnterCityButton } from '@/components/enter-city-button';
 
-export default function CandidateDashboard() {
+function DemoCandidateDashboard() {
   const state = useDemoStore();
   const progress = useCareerProgress();
   const c = state.candidate;
@@ -134,4 +136,9 @@ export default function CandidateDashboard() {
       </div>
     </div>
   );
+}
+
+/** Mock mode: demo dashboard. API mode: real identity/memberships only (career data connects in Step 3). */
+export default function CandidateDashboard() {
+  return config.dataMode === 'api' ? <AccountHome /> : <DemoCandidateDashboard />;
 }

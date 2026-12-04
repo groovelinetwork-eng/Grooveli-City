@@ -4,13 +4,14 @@ import Link from 'next/link';
 import { use } from 'react';
 import { formatDate, getDistrict } from '@grooveli/frontend-domain';
 import { useDemoStore, useHydrated } from '@/lib/store/store';
+import { config } from '@/lib/config';
+import { ApiPublicJobDetail } from '@/components/jobs/api-job-views';
 import { Badge, Card, EmptyState, LinkButton, MockNotice } from '@/components/ui/primitives';
 import { OrgLogo } from '@/components/ui/avatar';
 import { salaryRange } from '@/components/jobs/job-components';
 import { EnterCityButton } from '@/components/enter-city-button';
 
-export default function PublicJobPage({ params }: { params: Promise<{ jobId: string }> }) {
-  const { jobId } = use(params);
+function DemoPublicJob({ jobId }: { jobId: string }) {
   const hydrated = useHydrated();
   const job = useDemoStore((s) => s.jobs.find((j) => j.id === jobId));
   const org = useDemoStore((s) => s.organizations.find((o) => o.id === job?.organizationId));
@@ -97,4 +98,9 @@ export default function PublicJobPage({ params }: { params: Promise<{ jobId: str
       </div>
     </div>
   );
+}
+
+export default function PublicJobPage({ params }: { params: Promise<{ jobId: string }> }) {
+  const { jobId } = use(params);
+  return config.dataMode === 'api' ? <ApiPublicJobDetail jobId={jobId} /> : <DemoPublicJob jobId={jobId} />;
 }

@@ -30,7 +30,7 @@ describe('city data boundary', () => {
 
   it('public payloads carry no private fields', () => {
     const json = JSON.stringify(Public.PUBLIC_HQS);
-    for (const k of ['email', 'baseMonthly', 'documents', 'emergencyContact', 'fitScore', 'lifecycleTasks', 'members']) {
+    for (const k of ['email', 'baseMonthly', 'documents', 'emergencyContact', 'fitScore', 'lifecycleTasks', 'members', 'password', 'conversationId', 'privateMessage', 'exportContents', 'downloadLink', 'bankOnFile']) {
       expect(json).not.toContain(`"${k}"`);
     }
   });

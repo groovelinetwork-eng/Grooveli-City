@@ -1,2 +1,11 @@
 # Built handoff archive (binary); regenerate it instead of committing it.
 handoff/
+
+# Live verification credentials: never commit. Copy .env.verification.example to this name.
+.env.verification.local
+*.local
+
+# Raw authenticated extracts (sanitised, but not needed in git; evaluated results go to live-verification-results.json)
+live-auth-raw.json
+
+/live-verification-results.json

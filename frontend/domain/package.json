@@ -3,24 +3,30 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Frontend-only proposed contracts, deterministic synthetic fixtures, navigation intents and public projections shared by @grooveli/web and @grooveli/city. Not a backend contract; see docs/INTEGRATION_CONTRACTS.md.",
+  "description": "Frontend domain models, deterministic synthetic fixtures, navigation intents, public projections and the API integration foundation (typed REST client, OpenAPI types, adapters, query conventions) shared by @grooveli/web and @grooveli/city. See frontend/docs/integration/ARCHITECTURE.md.",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
     "./public": "./src/public.ts",
+    "./api": "./src/api/index.ts",
+    "./api/proxy": "./src/api/proxy.ts",
     "./tokens.css": "./src/tokens.css"
   },
   "scripts": {
     "build": "tsc --noEmit -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "api:generate": "node scripts/generate-api.mjs",
+    "api:check": "node scripts/generate-api.mjs --check"
   },
   "dependencies": {
+    "@tanstack/query-core": "5.107.1",
     "zod": "^3.25.0"
   },
   "devDependencies": {
+    "openapi-typescript": "7.13.0",
     "typescript": "^5.7.0",
     "vitest": "^3.2.4"
   }

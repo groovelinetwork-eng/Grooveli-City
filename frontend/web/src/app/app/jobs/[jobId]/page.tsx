@@ -5,6 +5,8 @@ import { Suspense, use, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { SUITABLE_MATCH_THRESHOLD, formatDate } from '@grooveli/frontend-domain';
 import { useDemoStore } from '@/lib/store/store';
+import { config } from '@/lib/config';
+import { ApiCandidateJobDetail } from '@/components/jobs/api-job-views';
 import { useJobMatch } from '@/lib/store/selectors';
 import { getService } from '@/lib/services';
 import { useAction } from '@/lib/hooks/use-action';
@@ -209,7 +211,7 @@ export default function CandidateJobPage({ params }: { params: Promise<{ jobId: 
   const { jobId } = use(params);
   return (
     <Suspense fallback={null}>
-      <JobDetail jobId={jobId} />
+      {config.dataMode === 'api' ? <ApiCandidateJobDetail jobId={jobId} /> : <JobDetail jobId={jobId} />}
     </Suspense>
   );
 }

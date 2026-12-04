@@ -2,17 +2,27 @@
 
 import Link from 'next/link';
 import { formatDate } from '@grooveli/frontend-domain';
-import { useDeptName, useOrgEmployees } from '@/lib/store/org-hooks';
-import { getService } from '@/lib/services';
+import { nameOf, useHrEmployees, useHrOps, useHrRefs } from '@/lib/hr-source';
+import { HrReady } from '@/components/hr/hr-state';
 import { useAction } from '@/lib/hooks/use-action';
 import { OrgGate } from '@/components/shell/org-guard';
 import { Badge, Card, EmptyState, PageHeader, ProgressBar } from '@/components/ui/primitives';
 import { Checkbox } from '@/components/ui/form';
 
 function Lifecycle() {
-  const employees = useOrgEmployees();
-  const deptName = useDeptName();
-  const toggle = useAction((emp: string, task: string) => getService().hr.toggleLifecycleTask(emp, task));
+  const people = useHrEmployees();
+  return (
+    <HrReady lists={[people]}>
+      <LifecycleBody employees={people.items} />
+    </HrReady>
+  );
+}
+
+function LifecycleBody({ employees }: { employees: ReturnType<typeof useHrEmployees>['items'] }) {
+  const deptName = nameOf(useHrRefs().departments);
+  const ops = useHrOps();
+  // A task ticks only after the backend confirms it.
+  const toggle = useAction((emp: string, task: string, done: boolean) => ops.toggleLifecycleTask(emp, task, done));
   const section = (phase: 'onboarding' | 'offboarding') => {
     const people = employees.filter((e) => e.status === phase);
     return (
@@ -35,7 +45,7 @@ function Lifecycle() {
                   <ProgressBar value={done} max={tasks.length} label={`${e.name} ${phase} progress`} />
                   <div className="stack" style={{ marginTop: 8, ['--gap' as string]: '4px' }}>
                     {tasks.map((t) => (
-                      <Checkbox key={t.id} label={`${t.label} (${t.owner})`} checked={t.done} onChange={() => toggle.run(e.id, t.id)} />
+                      <Checkbox key={t.id} label={`${t.label} (${t.owner})`} checked={t.done} disabled={toggle.pending} onChange={() => toggle.run(e.id, t.id, t.done)} />
                     ))}
                   </div>
                 </Card>

@@ -635,8 +635,8 @@ export function jobBillboardWide() {
 }
 
 /** Rooftop "Today's Top Jobs" screen fed with public vacancy counts. */
-export function topJobsBoard(rows: { title: string; count: number }[]) {
-  const key = `topjobs:${rows.map((r) => `${r.title}=${r.count}`).join('|')}`;
+export function topJobsBoard(rows: { title: string; count: number }[], status: 'loading' | 'error' | 'ready' = 'ready') {
+  const key = `topjobs:${status}:${rows.map((r) => `${r.title}=${r.count}`).join('|')}`;
   return make(key, 1024, 560, (g, w, h) => {
     g.fillStyle = '#0a1f45';
     roundRect(g, 0, 0, w, h, 36);
@@ -651,6 +651,18 @@ export function topJobsBoard(rows: { title: string; count: number }[]) {
     g.fillText('›', w - 80, 100);
     g.fillStyle = 'rgba(125,211,252,0.35)';
     g.fillRect(50, 135, w - 100, 3);
+    if (status !== 'ready') {
+      g.fillStyle = '#f8fafc';
+      g.font = `600 48px ${FONT}`;
+      g.fillText(status === 'loading' ? 'Loading public listings…' : 'Listings unavailable', 50, 260);
+      return;
+    }
+    if (!rows.length) {
+      g.fillStyle = '#f8fafc';
+      g.font = `600 48px ${FONT}`;
+      g.fillText('No public openings', 50, 260);
+      return;
+    }
     rows.slice(0, 3).forEach((r, i) => {
       const y = 230 + i * 110;
       g.fillStyle = '#f8fafc';

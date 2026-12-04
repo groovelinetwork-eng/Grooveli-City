@@ -10,6 +10,7 @@ import { useDemoStore } from './store/store';
  * via the /city proxy it additionally reads the public bridge payload.
  */
 export function useCityHref(opts: { district?: DistrictId | null; organizationId?: string | null } = {}) {
-  const avatar = useDemoStore((s) => (s.session?.personaId === 'candidate' ? s.candidate.avatar : null));
+  // The demo persona's avatar is mock-mode state; API mode sends no avatar until Step 2/11 supply a real one.
+  const avatar = useDemoStore((s) => (config.dataMode === 'mock' && s.session?.personaId === 'candidate' ? s.candidate.avatar : null));
   return buildCityUrl(config.cityUrl, { ...opts, avatarCode: avatar ? encodeAvatar(avatar) : null });
 }

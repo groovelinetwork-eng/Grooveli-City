@@ -102,7 +102,8 @@ h3 {
 .grid {
   display: grid;
   gap: 16px;
-  grid-template-columns: repeat(auto-fill, minmax(var(--min, 240px), 1fr));
+  /* min(…, 100%): a column minimum wider than a narrow container must not overflow the page. */
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--min, 240px), 100%), 1fr));
 }
 .grid-2 {
   display: grid;
@@ -610,6 +611,25 @@ details.chart-data summary {
   top: 0;
   height: 100vh;
   overflow-y: auto;
+  /* Dark-theme scrollbar (Firefox and Chromium 121+); WebKit fallback below. */
+  color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(142 160 208 / 40%) transparent;
+  scrollbar-gutter: stable;
+}
+.sidebar::-webkit-scrollbar {
+  width: 8px;
+}
+.sidebar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar::-webkit-scrollbar-thumb {
+  background: rgb(142 160 208 / 35%);
+  border-radius: 999px;
+  border: 2px solid var(--g-navy-950);
+}
+.sidebar::-webkit-scrollbar-thumb:hover {
+  background: rgb(142 160 208 / 60%);
 }
 .sidebar .brand {
   color: #fff;
@@ -684,10 +704,18 @@ details.chart-data summary {
     width: min(280px, 86vw);
     z-index: 50;
     transform: translateX(-105%);
-    transition: transform 0.2s;
+    /* Closed drawer leaves the tab order and accessibility tree once it has slid out. */
+    visibility: hidden;
+    transition:
+      transform 0.2s,
+      visibility 0s linear 0.2s;
   }
   .sidebar[data-open='true'] {
     transform: none;
+    visibility: visible;
+    transition:
+      transform 0.2s,
+      visibility 0s;
   }
   .menu-toggle {
     display: inline-flex;
@@ -767,6 +795,13 @@ details.chart-data summary {
   font-size: 1.1rem;
   max-width: 560px;
 }
+/* Pages that render client-side (search-param listings, sign-in) arrive after the first paint.
+   Keeping the footer below the fold until then avoids a visible layout shift (CLS).
+   56px is the smallest site-header height; svh does not change as mobile browser bars move. */
+.site-main {
+  min-height: calc(100vh - 56px);
+  min-height: calc(100svh - 56px);
+}
 .site-footer {
   border-top: 1px solid var(--g-border);
   padding: 24px 0;
@@ -794,13 +829,24 @@ details.chart-data summary {
   font-size: 0.875rem;
   flex-wrap: wrap;
 }
+/* City-origin context: a slim, quiet strip that keeps the way back without competing with the page. */
 .banner-city {
-  background: linear-gradient(90deg, var(--g-navy-900), var(--g-navy-700));
-  color: #fff;
+  background: var(--g-surface-2);
+  color: var(--g-text-muted);
+  border-bottom: 1px solid var(--g-border);
+  padding: 4px 16px;
+  font-size: 0.8rem;
+  min-height: 32px;
 }
 .banner-city a {
-  color: var(--g-cyan-400);
+  color: var(--g-primary);
   font-weight: 600;
+}
+.banner-city .banner-dismiss {
+  min-height: 28px;
+  min-width: 28px;
+  padding: 0 8px;
+  color: var(--g-text-muted);
 }
 .banner-api {
   background: var(--g-danger);
@@ -814,6 +860,9 @@ details.chart-data summary {
   grid-auto-columns: minmax(240px, 1fr);
   gap: 12px;
   overflow-x: auto;
+  /* Contains absolutely positioned descendants (.sr-only labels) so they scroll with the
+     board instead of widening the page. */
+  position: relative;
   padding-bottom: 8px;
 }
 .kanban-col {
@@ -898,4 +947,29 @@ details.chart-data summary {
 .chip input:checked + .swatch {
   outline: 3px solid var(--g-primary);
   outline-offset: 2px;
+}
+
+/* API mode connectivity (cold start / outage) — Step 1 integration foundation */
+.banner-api-status {
+  background: var(--g-surface-2);
+  color: var(--g-text);
+  border-bottom: 1px solid var(--g-border);
+}
+.banner-api-down {
+  background: color-mix(in srgb, var(--g-danger) 10%, var(--g-surface));
+}
+
+/* Password field with visibility toggle (Step 2 auth) */
+.password-input {
+  position: relative;
+}
+.password-input .input {
+  padding-right: 76px;
+}
+.password-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  min-height: 32px;
 }

@@ -10,9 +10,15 @@ import { getService } from '@/lib/services';
 import { useAction } from '@/lib/hooks/use-action';
 import { Badge, Button, Card, EmptyState, LinkButton, MockNotice, PageHeader } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/widgets';
-
+import { config } from '@/lib/config';
+import { ApiApplications } from '@/components/applications/api-application-views';
 
 export default function ApplicationsPage() {
+  return config.dataMode === 'api' ? <ApiApplications /> : <DemoApplicationsPage />;
+}
+
+
+function DemoApplicationsPage() {
   const state = useDemoStore();
   const apps = useMemo(() => candidateApplications(state).sort((a, b) => b.submittedAt.localeCompare(a.submittedAt)), [state]);
   const [withdrawId, setWithdrawId] = useState<string | null>(null);

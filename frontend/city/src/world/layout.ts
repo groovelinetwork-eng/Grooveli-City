@@ -200,9 +200,10 @@ function marketsBoardPoint(): Vec2 {
   return { x: b.center.x, z: b.aabb.maxZ + 1.3 };
 }
 
-export const INTERACTABLES: Interactable[] = [
+export function interactablesFor(buildings: PlacedBuilding[] = PLACED_BUILDINGS): Interactable[] {
+  return [
   ...DISTRICTS.map((d) => ({ kind: 'district' as const, id: `kiosk-${d.id}`, district: d.id, label: d.name, position: districtKiosk(d.id) })),
-  ...PLACED_BUILDINGS.filter((b) => b.entrance).map((b) => ({
+  ...buildings.filter((b) => b.entrance && b.enterable && !b.decor).map((b) => ({
     kind: 'building' as const,
     id: b.id,
     district: b.district,
@@ -212,7 +213,10 @@ export const INTERACTABLES: Interactable[] = [
   })),
   { kind: 'feature', id: 'markets-board', district: 'tech', label: 'Global Markets charts', position: marketsBoardPoint(), buildingId: MARKETS_BUILDING },
   ...GAME_STATIONS.map((g) => ({ kind: 'game' as const, id: g.id, district: 'plaza' as const, label: g.label, position: g.position })),
-];
+  ];
+}
+
+export const INTERACTABLES: Interactable[] = interactablesFor();
 
 export const PARK_CENTER = blockCenter(PARK_BLOCK);
 

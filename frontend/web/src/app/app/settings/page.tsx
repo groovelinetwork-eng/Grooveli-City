@@ -7,9 +7,38 @@ import { useAction } from '@/lib/hooks/use-action';
 import { config } from '@/lib/config';
 import { Button, Card, PageHeader } from '@/components/ui/primitives';
 import { Dialog, Tabs } from '@/components/ui/widgets';
-import { PrivacySafetySettings } from '@/components/privacy-settings';
+import { PrivacySafetySettings, ApiPrivacySafety } from '@/components/privacy-settings';
+import { ApiQueryView } from '@/components/integration/states';
+import { LinkButton } from '@/components/ui/primitives';
+import { useApiPrivacy } from '@/lib/profile-source';
+import type { PrivacySettings } from '@grooveli/frontend-domain';
+
+function ApiSettingsPage() {
+  const privacy = useApiPrivacy();
+  return (
+    <>
+      <PageHeader title="Settings & privacy" description="Control your visibility, invitations and messages." />
+      <div className="stack">
+        <ApiQueryView query={privacy.query} loadingLabel="Loading privacy settings">
+          {(p) => <ApiPrivacySafety privacy={p as PrivacySettings} onSave={(d) => privacy.save(d)} />}
+        </ApiQueryView>
+        <Card title="Account & security">
+          <p className="small muted">Profile visibility to employers is set on your profile. Password and sign-in settings are on your account page.</p>
+          <div className="row" style={{ marginTop: 10 }}>
+            <LinkButton href="/app/profile" size="sm">Profile</LinkButton>
+            <LinkButton href="/account" size="sm">Account &amp; security</LinkButton>
+          </div>
+        </Card>
+      </div>
+    </>
+  );
+}
 
 export default function SettingsPage() {
+  return config.dataMode === 'api' ? <ApiSettingsPage /> : <DemoSettingsPage />;
+}
+
+function DemoSettingsPage() {
   const router = useRouter();
   const [confirm, setConfirm] = useState(false);
   const reset = useAction(() => getService().demo.reset(), { success: 'Demo data reset' });

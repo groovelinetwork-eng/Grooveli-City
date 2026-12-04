@@ -2,12 +2,15 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getPersona, type PersonaId } from '@grooveli/frontend-domain';
 import { useDemoStore, useHydrated } from '@/lib/store/store';
 import { membershipOrgIds } from '@/lib/store/selectors';
 import { getService } from '@/lib/services';
 import { useAction } from '@/lib/hooks/use-action';
+import { config } from '@/lib/config';
+import { ApiAccountMenu, ApiOrgSwitcher } from '@/components/auth/account-menu';
+import { ApiNotificationBell } from '@/components/assistant/api-assistant-views';
 import { useCityHref } from '@/lib/city-link';
 import { Badge, LinkButton, LoadingState, MockBadge } from '@/components/ui/primitives';
 import { useShallow } from 'zustand/react/shallow';
@@ -77,13 +80,31 @@ export function AppShell({
   const cityHref = useCityHref();
   const persona = session ? getPersona(session.personaId) : null;
   const signOut = useAction(() => getService().auth.signOut());
+  // API mode: identity, organisation switch and sign-out come from the backend session (components/auth).
+  const api = config.dataMode === 'api';
+
+  const sidebarRef = useRef<HTMLElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => setOpen(false), [pathname]);
+
+  // Mobile drawer: move focus into it on open; Escape closes it and returns focus to the toggle.
+  useEffect(() => {
+    if (!open) return;
+    sidebarRef.current?.querySelector<HTMLElement>('a[href]')?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      toggleRef.current?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
 
   return (
     <div className="shell">
       {open ? <div className="scrim" onClick={() => setOpen(false)} aria-hidden="true" /> : null}
-      <aside className="sidebar" data-open={open} aria-label={`${areaLabel} navigation`}>
+      <aside ref={sidebarRef} id="app-sidebar" className="sidebar" data-open={open} aria-label={`${areaLabel} navigation`}>
         <Link href="/" className="brand">
           <span className="logo-mark" aria-hidden="true">
             G
@@ -118,23 +139,29 @@ export function AppShell({
       <div style={{ minWidth: 0 }}>
         <div className="topbar">
           <div className="row">
-            <button type="button" className="btn btn-sm menu-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label="Open navigation">
+            <button ref={toggleRef} type="button" className="btn btn-sm menu-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls="app-sidebar" aria-label="Open navigation">
               ☰
             </button>
             <span className="small muted">{areaLabel}</span>
-            <MockBadge>Demo mode</MockBadge>
-            <OrgSwitcher />
+            {api ? <ApiOrgSwitcher /> : (
+              <>
+                <MockBadge>Demo mode</MockBadge>
+                <OrgSwitcher />
+              </>
+            )}
             {topbarExtra}
           </div>
           <div className="row">
             <a className="btn btn-sm" href={cityHref}>
               🏙️ Enter city
             </a>
-            {session?.personaId === 'candidate' ? (
+            {!api && session?.personaId === 'candidate' ? (
               <LinkButton href="/app/notifications" size="sm" variant="ghost" aria-label={`Notifications, ${unread} unread`}>
                 🔔 {unread > 0 ? <Badge tone="danger">{unread}</Badge> : null}
               </LinkButton>
             ) : null}
+            {api ? <ApiNotificationBell /> : null}
+            {api ? <ApiAccountMenu /> : (
             <details style={{ position: 'relative' }}>
               <summary className="btn btn-sm" style={{ listStyle: 'none' }}>
                 {persona ? `${persona.displayName} · ${persona.label}` : 'Account'}
@@ -156,6 +183,7 @@ export function AppShell({
                 </div>
               </div>
             </details>
+            )}
           </div>
         </div>
         <main id="main" className="main">

@@ -11,7 +11,7 @@ import { parseMarketSnapshot, type MarketSnapshot } from '@grooveli/frontend-dom
  *   validates the payload against the shared contract, sends no credentials.
  */
 export interface MarketsAdapter {
-  readonly kind: 'mock' | 'http';
+  readonly kind: 'mock' | 'http' | 'unavailable';
   fetchSnapshot(signal?: AbortSignal): Promise<MarketSnapshot>;
 }
 
@@ -115,6 +115,13 @@ export class HttpMarketsAdapter implements MarketsAdapter {
   }
 }
 
+export class UnavailableMarketsAdapter implements MarketsAdapter {
+  readonly kind = 'unavailable' as const;
+  async fetchSnapshot(): Promise<MarketSnapshot> {
+    throw new Error('The market feed is not configured.');
+  }
+}
+
 /** Feed endpoint from config: absolute http(s) or a same-origin path; anything else is ignored. */
 export function safeFeedUrl(raw: string | null | undefined): string | null {
   const v = raw?.trim();
@@ -129,8 +136,10 @@ export function safeFeedUrl(raw: string | null | undefined): string | null {
   }
 }
 
-export function createMarketsAdapter(feedUrl: string | null): MarketsAdapter {
-  return feedUrl ? new HttpMarketsAdapter(feedUrl) : new MockMarketsAdapter();
+export function createMarketsAdapter(feedUrl: string | null, mode: 'mock' | 'api' = 'mock'): MarketsAdapter {
+  if (mode === 'mock') return new MockMarketsAdapter();
+  if (feedUrl) return new HttpMarketsAdapter(feedUrl);
+  return new UnavailableMarketsAdapter();
 }
 
 // ------------------------------------------------------------------ board model (pure; drawn by the billboard)

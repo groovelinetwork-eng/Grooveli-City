@@ -9,8 +9,14 @@ import { Badge, Button, MockNotice, PageHeader } from '@/components/ui/primitive
 import { AvatarFigure } from '@/components/ui/avatar';
 import { RequireSessionForAction, SocialNav } from '@/components/social/social-components';
 import { ReportDialog } from '@/components/privacy-settings';
+import { config } from '@/lib/config';
+import { ApiPeoplePage } from '@/components/social/api-social-views';
 
 export default function PeoplePage() {
+  return config.dataMode === 'api' ? <ApiPeoplePage /> : <DemoPeoplePage />;
+}
+
+function DemoPeoplePage() {
   const connections = useDemoStore((s) => s.connections);
   const blocked = useDemoStore((s) => s.privacy.blockedIds);
   const [report, setReport] = useState<string | null>(null);

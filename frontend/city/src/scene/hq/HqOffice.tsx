@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type MutableRefObject, type ReactNode } from 'react';
 import { type ThreeEvent } from '@react-three/fiber';
-import { ContactShadows, PerspectiveCamera } from '@react-three/drei';
+import { PerspectiveCamera } from '@react-three/drei';
+import { ContactShadows } from '../interior/ContactShadows';
 import type { AvatarConfig, PublicHqProjection } from '@grooveli/frontend-domain/public';
 import { Avatar } from '../Avatar';
 import type { LabelPortal } from '../labels';

@@ -766,6 +766,8 @@ export type CityIntent =
   | { type: 'openSkills' }
   | { type: 'openInterviews' }
   | { type: 'openNotifications' }
+  | { type: 'openMessages' }
+  | { type: 'openAccount' }
   | { type: 'openApplications' }
   | { type: 'viewEvent'; eventId: Id }
   | { type: 'viewCommunity'; communityId: Id }

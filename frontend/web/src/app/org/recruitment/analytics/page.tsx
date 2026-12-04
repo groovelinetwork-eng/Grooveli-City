@@ -5,6 +5,8 @@ import { daysBetween, toCsv } from '@grooveli/frontend-domain';
 import { useOrgApplications, useOrgInterviews, useOrgJobs, downloadCsv } from '@/lib/store/org-hooks';
 import { PIPELINE_STAGES } from '@/lib/labels';
 import { OrgGate } from '@/components/shell/org-guard';
+import { config } from '@/lib/config';
+import { ApiRecruitmentAnalytics } from '@/components/recruitment/api-recruitment-analytics';
 import { Button, Card, MockNotice, PageHeader, Stat } from '@/components/ui/primitives';
 import { BarChart, DataTable } from '@/components/ui/widgets';
 
@@ -81,7 +83,7 @@ function Analytics() {
 export default function RecruitmentAnalyticsPage() {
   return (
     <OrgGate permission="recruitment.view" module="recruitment">
-      <Analytics />
+      {config.dataMode === 'api' ? <ApiRecruitmentAnalytics /> : <Analytics />}
     </OrgGate>
   );
 }

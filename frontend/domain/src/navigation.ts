@@ -94,6 +94,10 @@ export function intentToPath(intent: CityIntent): string {
       return '/app/interviews';
     case 'openNotifications':
       return '/app/notifications';
+    case 'openMessages':
+      return '/social/messages';
+    case 'openAccount':
+      return '/account';
     case 'openApplications':
       return '/app/applications';
     case 'viewEvent':

@@ -5,7 +5,10 @@
   "description": "Cross-app Playwright journeys for @grooveli/web (:3000) and @grooveli/city (:3001).",
   "scripts": {
     "test": "playwright test",
-    "install-browsers": "playwright install chromium"
+    "install-browsers": "playwright install chromium",
+    "build:api": "node scripts/build-api-mode.mjs",
+    "test:api": "playwright test -c playwright.api.config.ts",
+    "test:api:live": "node scripts/run-live-auth.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.55.0"

@@ -3,14 +3,24 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { formatDate } from '@grooveli/frontend-domain';
-import { useOrgEmployees } from '@/lib/store/org-hooks';
+import { useHrEmployees } from '@/lib/hr-source';
+import { config } from '@/lib/config';
+import { HrReady } from '@/components/hr/hr-state';
 import { OrgGate } from '@/components/shell/org-guard';
 import { Badge, MockNotice, PageHeader } from '@/components/ui/primitives';
 import { SelectField } from '@/components/ui/form';
 import { DataTable } from '@/components/ui/widgets';
 
 function Documents() {
-  const employees = useOrgEmployees();
+  const people = useHrEmployees();
+  return (
+    <HrReady lists={[people]}>
+      <DocumentsBody employees={people.items} />
+    </HrReady>
+  );
+}
+
+function DocumentsBody({ employees }: { employees: ReturnType<typeof useHrEmployees>['items'] }) {
   const [kind, setKind] = useState('');
   const docs = useMemo(
     () => employees.flatMap((e) => e.documents.map((d) => ({ ...d, employeeId: e.id, employee: e.name }))).filter((d) => !kind || d.kind === kind),
@@ -21,7 +31,7 @@ function Documents() {
     <>
       <PageHeader title="Employee documents" description="Contracts, IDs, certificates and policy acknowledgements across the organisation." />
       <div className="stack">
-        <MockNotice title="Metadata only">No files are stored. Upload documents from an employee&apos;s record; only file names and sizes are kept.</MockNotice>
+        {config.dataMode === 'api' ? <p className="small muted">Upload, open or remove files from each person&apos;s record. Download links are created only when you open a file.</p> : <MockNotice title="Metadata only">No files are stored. Upload documents from an employee&apos;s record; only file names and sizes are kept.</MockNotice>}
         {missingId.length ? (
           <p className="small">
             <Badge tone="warning">{missingId.length} missing ID verification</Badge>{' '}
