@@ -14,7 +14,7 @@ import { mockService } from '@/lib/services/mock';
 import { useOrgNav } from '@/components/shell/org-nav';
 import { OrgGate } from '@/components/shell/org-guard';
 import { Wizard } from '@/components/wizard';
-import { DataTable, Tabs } from '@/components/ui/widgets';
+import { BarChart, DataTable, Tabs } from '@/components/ui/widgets';
 import { ToastProvider } from '@/components/ui/toast';
 import { ChoiceChips } from '@/components/ui/form';
 import { AppShell } from '@/components/shell/app-shell';
@@ -172,5 +172,28 @@ describe('AppShell mobile navigation drawer', () => {
     await user.keyboard('{Escape}');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(toggle).toHaveFocus();
+  });
+});
+
+describe('BarChart (Assignment 10.1)', () => {
+  it('draws a second series beside the first when series names are given, with a matching legend and data table', () => {
+    const { container } = render(
+      <BarChart title="Hires and exits by month" series={['Hires', 'Exits']} data={[{ label: '06', value: 2, value2: 1 }, { label: '07', value: 1, value2: 0 }]} />,
+    );
+    expect(container.querySelectorAll('rect.bar')).toHaveLength(2);
+    expect(container.querySelectorAll('rect.bar-alt')).toHaveLength(2);
+    expect(screen.getByRole('img', { name: 'Hires and exits by month: 06 Hires 2, Exits 1; 07 Hires 1, Exits 0' })).toBeInTheDocument();
+    const table = screen.getByRole('table', { name: 'Hires and exits by month' });
+    expect(within(table).getByRole('columnheader', { name: 'Hires' })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: 'Exits' })).toBeInTheDocument();
+    expect(within(table).getAllByRole('row')[1]).toHaveTextContent('0621');
+  });
+
+  it('keeps single-series charts unchanged', () => {
+    const { container } = render(<BarChart title="Funnel" data={[{ label: 'a', value: 3 }, { label: 'b', value: 1 }]} />);
+    expect(container.querySelectorAll('rect.bar')).toHaveLength(2);
+    expect(container.querySelectorAll('rect.bar-alt')).toHaveLength(0);
+    expect(screen.getByRole('img', { name: 'Funnel: a 3, b 1' })).toBeInTheDocument();
+    expect(within(screen.getByRole('table', { name: 'Funnel' })).getByRole('columnheader', { name: 'Value' })).toBeInTheDocument();
   });
 });

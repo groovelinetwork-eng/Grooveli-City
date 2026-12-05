@@ -707,8 +707,15 @@ kbd {
 }
 .hud-footer {
   bottom: 62px;
-  opacity: 0.75;
   font-size: 0.7rem;
+  /* A quiet backing keeps the demo disclosure legible over bright day tiles and busy interiors
+     (it was faded grey text straight on the scene). */
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: rgb(8 20 42 / 72%);
+  color: #dbe4f5;
+  text-shadow: none;
+  pointer-events: none;
 }
 .panel {
   top: 84px;
@@ -765,6 +772,19 @@ kbd {
   }
   .hud-footer {
     bottom: 100px;
+  }
+}
+
+/* Short windows (e.g. 390px-tall landscape): a compact identity card leaves more of the city in view. */
+@media (max-height: 480px) {
+  .hud-identity {
+    min-width: 0;
+    padding: 5px 16px 5px 6px;
+  }
+  .hud-identity .avatar-badge {
+    width: 38px;
+    height: 38px;
+    font-size: 1rem;
   }
 }
 
@@ -827,7 +847,10 @@ kbd {
   min-height: 1.25em;
   font: 600 0.8rem var(--g-font);
   color: #e8eefc;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 70%);
+  /* Same backing as the station groups so the caption reads on light floors. */
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: rgb(7 13 31 / 74%);
 }
 .station-groups {
   display: flex;

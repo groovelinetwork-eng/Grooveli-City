@@ -60,7 +60,8 @@ function Intelligence() {
             <LineChart title="Headcount by month" data={history.map((h) => ({ label: h.month.slice(5), value: h.headcount }))} />
           </Card>
           <Card title="Hires vs exits">
-            <BarChart title="Hires minus exits by month" data={history.map((h) => ({ label: h.month.slice(5), value: h.hires - h.exits }))} />
+            {/* Both series, as the card title says. A single net bar hid both figures and could not draw a month with more exits than hires. */}
+            <BarChart title="Hires and exits by month" series={['Hires', 'Exits']} data={history.map((h) => ({ label: h.month.slice(5), value: h.hires, value2: h.exits }))} />
           </Card>
           <Card title="Payroll expenditure">
             <LineChart title="Payroll spend by month" data={history.map((h) => ({ label: h.month.slice(5), value: h.payrollSpend }))} format={(n) => formatNaira(n, { compact: true })} />

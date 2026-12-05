@@ -76,6 +76,19 @@ export function validateNewPassword(password: string): string | null {
   return null;
 }
 
+/** The backend's email normalisation (trim + lower case), used to compare a confirmed session with what was submitted. */
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+/**
+ * A signup whose confirmed session belongs to a different account than the one
+ * submitted: either the signup did not complete, or this browser kept an
+ * existing session. The existing session is left as it is; the signup is not
+ * sent again.
+ */
+export class SignupIdentityMismatchError extends ApiError {}
+
 /** Tokens from emailed links (16–256 characters). */
 export function isPlausibleToken(token: string | null | undefined): token is string {
   return !!token && token.length >= 16 && token.length <= 256 && /^[\w.~-]+$/.test(token);
@@ -97,6 +110,15 @@ function unconfirmed(operation: string): ApiError {
     category: 'timeout',
     operation,
     message: 'We could not confirm whether this completed because the connection was interrupted. Check your connection and sign in again; do not create a second account.',
+  });
+}
+
+function signupMismatch(operation: string): ApiError {
+  return new SignupIdentityMismatchError({
+    category: 'unexpected-response',
+    operation,
+    message:
+      'We could not confirm that your new account was created. This browser is still signed in to a different account, which has not been changed. Do not create another account: sign out, then sign in with the email address you registered.',
   });
 }
 
@@ -140,15 +162,23 @@ export function createAuthService(client: ApiClient, opts: { confirmAttempts?: n
     return null;
   }
 
-  /** Shared login/signup tail: authoritative confirmation, outcome-unknown recovery. */
-  async function establish(operation: string, write: () => Promise<unknown>, call: Call): Promise<AuthenticatedSession> {
+  /**
+   * Shared login/signup tail: authoritative confirmation, outcome-unknown recovery.
+   * `expectedEmail` (signup): the confirmed session must belong to the submitted
+   * address; any other signed-in account is never accepted as the new one.
+   */
+  async function establish(operation: string, write: () => Promise<unknown>, call: Call, expectedEmail?: string): Promise<AuthenticatedSession> {
+    const accept = (s: AuthenticatedSession): AuthenticatedSession => {
+      if (expectedEmail !== undefined && normalizeEmail(s.user.email) !== normalizeEmail(expectedEmail)) throw signupMismatch(operation);
+      return s;
+    };
     await client.ensureReady({ signal: call.signal });
     try {
       await write();
     } catch (e) {
       if (isApiError(e) && e.outcomeUnknown) {
         const s = await confirmSession(call);
-        if (s?.status === 'authenticated') return s;
+        if (s?.status === 'authenticated') return accept(s);
         throw unconfirmed(operation);
       }
       throw e;
@@ -156,7 +186,7 @@ export function createAuthService(client: ApiClient, opts: { confirmAttempts?: n
     const s = await confirmSession(call);
     if (!s) throw unconfirmed(operation);
     if (s.status !== 'authenticated') throw sessionNotKept();
-    return s;
+    return accept(s);
   }
 
   return {
@@ -169,7 +199,7 @@ export function createAuthService(client: ApiClient, opts: { confirmAttempts?: n
 
     signup(input, call = {}) {
       const body = { name: input.name.trim(), email: input.email.trim(), password: input.password, accountType: input.accountType };
-      return establish('POST /auth/signup', () => client.post('/auth/signup', { body, timeoutProfile: 'auth', signal: call.signal }), call);
+      return establish('POST /auth/signup', () => client.post('/auth/signup', { body, timeoutProfile: 'auth', signal: call.signal }), call, body.email);
     },
 
     async logout(call = {}) {

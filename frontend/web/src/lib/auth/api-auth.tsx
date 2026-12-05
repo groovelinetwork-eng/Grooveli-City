@@ -21,6 +21,10 @@
  * backend answer (focus refetch, 401 re-check, late response) restores the old
  * identity; only a confirmed sign-in does. A newer sign-in makes earlier logout
  * events obsolete, so they cannot sign the newer user out locally.
+ *
+ * `email-verified` is advisory (08D): a tab showing a confirmed sign-in re-reads
+ * the session from the backend; it never purges caches, clears sign-out intent or
+ * interrupts a logout, and a signed-out tab ignores it.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
@@ -80,6 +84,11 @@ export interface AuthContextValue {
   /** The check is taking long (cold start). */
   slow: boolean;
   refresh(): Promise<void>;
+  /**
+   * Re-reads the session without cancelling a check already in flight (it joins it).
+   * Used after email verification; never changes sign-out intent or logout state.
+   */
+  syncSession(): Promise<void>;
   epoch: SessionEpoch;
   /** Applies a session confirmed by an auth operation (login, switch). */
   applySession(session: SessionState): Promise<void>;
@@ -121,6 +130,8 @@ export function ApiAuthProvider({ children }: { children: ReactNode }) {
   const wasAuthenticated = useRef(false);
   const explicitSignOut = useRef(false);
   const lastIdentity = useRef<ReturnType<typeof sessionIdentity> | null>(null);
+  /** The receiving tab's sync for `email-verified`; events arriving meanwhile share it. */
+  const advisorySync = useRef<Promise<void> | null>(null);
 
   const setSignOutIntent = useCallback((value: boolean) => {
     signOutIntentRef.current = value;
@@ -167,6 +178,18 @@ export function ApiAuthProvider({ children }: { children: ReactNode }) {
     },
     [qc],
   );
+
+  /**
+   * Re-reads the session after a change (email verification). A read already in
+   * flight may have started before the change, so it is awaited (never cancelled:
+   * it may belong to a revalidation) and a fresh read follows (Assignment 09, FE-903).
+   * Late answers from an older identity are still discarded by the epoch guard.
+   */
+  const syncSession = useCallback(async () => {
+    const refetch = () => qc.refetchQueries({ queryKey: SESSION_KEY, exact: true }, { cancelRefetch: false });
+    if (qc.getQueryState(SESSION_KEY)?.fetchStatus === 'fetching') await refetch();
+    await refetch();
+  }, [qc]);
 
   /** Hides private content, clears private caches and asks the backend; the answer decides. */
   const revalidate = useCallback(
@@ -264,6 +287,17 @@ export function ApiAuthProvider({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       channel.subscribe((event, transitionId) => {
+        if (event === 'email-verified') {
+          // A stale or late event must not reopen a signed-out tab or disturb a logout/account switch.
+          if (pendingLogout.current || logoutFlight.current || signOutIntentRef.current) return;
+          if (qc.getQueryData<SessionState>(SESSION_KEY)?.status !== 'authenticated') return;
+          // Its fresh read starts after this event arrived, so concurrent events share it (no duplicate reads).
+          if (advisorySync.current) return;
+          advisorySync.current = syncSession().finally(() => {
+            advisorySync.current = null;
+          });
+          return;
+        }
         if (event === 'logout-begin') {
           if (!transitionId || logoutFlight.current?.id === transitionId) return;
           if (pendingLogout.current) clearTimeout(pendingLogout.current.timer);
@@ -309,8 +343,8 @@ export function ApiAuthProvider({ children }: { children: ReactNode }) {
         // A logout in progress already covers sign-out, expiry and organisation changes.
         if (pendingLogout.current || logoutFlight.current) return;
         revalidate(event);
-      }),
-    [channel, epoch, purgePrivate, revalidate, settleLogout, setSignOutIntent, supersedeLogouts],
+      }, { advisory: true }),
+    [channel, epoch, purgePrivate, qc, revalidate, settleLogout, setSignOutIntent, supersedeLogouts, syncSession],
   );
   useEffect(
     () => () => {
@@ -385,6 +419,7 @@ export function ApiAuthProvider({ children }: { children: ReactNode }) {
     await qc.invalidateQueries({ queryKey: SESSION_KEY, exact: true });
   }, [qc]);
 
+
   const logout = useCallback((): Promise<LogoutOutcome> => {
     if (logoutFlight.current) return logoutFlight.current.promise;
     const id = newLogoutTransitionId();
@@ -443,6 +478,7 @@ export function ApiAuthProvider({ children }: { children: ReactNode }) {
       signOutIntent,
       logoutPending,
       refresh,
+      syncSession,
       epoch,
       applySession,
       clearLocalSession,
@@ -450,7 +486,7 @@ export function ApiAuthProvider({ children }: { children: ReactNode }) {
       logout,
       channel,
     };
-  }, [query.data, query.status, query.error, slow, signOutIntent, logoutPending, refresh, epoch, applySession, clearLocalSession, beginLocalSignOut, logout, channel, revalidating, revalidationError]);
+  }, [query.data, query.status, query.error, slow, signOutIntent, logoutPending, refresh, syncSession, epoch, applySession, clearLocalSession, beginLocalSignOut, logout, channel, revalidating, revalidationError]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
@@ -555,14 +591,24 @@ export function useChangePassword() {
   return useMutation({ mutationFn: ({ currentPassword, newPassword }: { currentPassword: string; newPassword: string }) => getAuthService().changePassword(currentPassword, newPassword) });
 }
 
+/**
+ * Confirms an emailed verification link. The endpoint does not say which account
+ * the link belonged to, so this tab re-reads its own session (awaited, so the
+ * result screen shows the backend's answer) and tells other same-origin tabs to
+ * do the same. Nothing identifying is broadcast.
+ */
 export function useVerifyEmail() {
   const auth = useOptionalAuth();
   return useMutation({
+    mutationKey: ['grooveli', 'api', 'auth', 'verify-email'],
     mutationFn: (token: string) => getAuthService().verifyEmail(token),
-    onSuccess: () => void auth?.refresh(),
+    onSuccess: async () => {
+      auth?.channel.post('email-verified');
+      await auth?.syncSession();
+    },
   });
 }
 
 export function useResendVerification() {
-  return useMutation({ mutationFn: () => getAuthService().resendVerification() });
+  return useMutation({ mutationKey: ['grooveli', 'api', 'auth', 'resend-verification'], mutationFn: () => getAuthService().resendVerification() });
 }

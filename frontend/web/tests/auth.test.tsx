@@ -763,7 +763,9 @@ describe('password recovery and account security', () => {
     await userEvent.type(screen.getByLabelText(/^New password/), 'new-password-1');
     await userEvent.type(screen.getByLabelText(/Confirm new password/), 'new-password-1');
     await userEvent.click(screen.getByRole('button', { name: 'Set new password' }));
-    expect(await screen.findByText(/invalid, has expired or was already used/)).toBeInTheDocument();
+    // 08D: structured token error (field), not message wording.
+    expect(await screen.findByText(/This reset link can't be used/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Request a new link' })).toHaveAttribute('href', '/forgot-password');
     expect(sentToken).toBe('t'.repeat(40));
   });
 
@@ -792,7 +794,7 @@ describe('password recovery and account security', () => {
     const button = await screen.findByRole('button', { name: 'Confirm my email' });
     expect(count('POST /auth/email/verify')).toBe(0);
     await userEvent.click(button);
-    expect(await screen.findByText('Email confirmed')).toBeInTheDocument();
+    expect(await screen.findByText('Email address confirmed')).toBeInTheDocument();
   });
 
   it('the personal home shows only real identity and memberships, with the verification prompt', async () => {
@@ -802,7 +804,7 @@ describe('password recovery and account security', () => {
     expect(await screen.findByText('Welcome, Ada Lovelace')).toBeInTheDocument();
     expect(await screen.findByText('Alpha Org')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Send a new verification email' }));
-    expect(await screen.findByText(/Delivery can't be confirmed here/)).toBeInTheDocument();
+    expect(await screen.findByText(/Request accepted\. Grooveli can't confirm delivery from here/)).toBeInTheDocument();
   });
 });
 

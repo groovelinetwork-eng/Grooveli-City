@@ -25,7 +25,7 @@ export function Button({
       aria-busy={pending || undefined}
       {...rest}
     >
-      {pending ? <span aria-hidden="true">⏳</span> : null}
+      {pending ? <span className="btn-spinner" aria-hidden="true" /> : null}
       {children}
     </button>
   );
