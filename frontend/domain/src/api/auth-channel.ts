@@ -12,11 +12,22 @@ export type AuthEventType =
   | 'session-expired'
   | 'logout-begin'
   | 'logout-complete'
-  | 'logout-failed';
+  | 'logout-failed'
+  /** Advisory: an email address was verified in another tab; delivered only to listeners that opt in. */
+  | 'email-verified';
+
+export interface AuthSubscribeOptions {
+  /**
+   * Also receive advisory events (`email-verified`). They never change identity on
+   * their own: a receiver re-reads the session from the backend. Listeners that do
+   * not show verification state (the city) leave this off and are not disturbed.
+   */
+  advisory?: boolean;
+}
 
 export interface AuthChannel {
   post(type: AuthEventType, transitionId?: string): void;
-  subscribe(listener: (type: AuthEventType, transitionId?: string) => void): () => void;
+  subscribe(listener: (type: AuthEventType, transitionId?: string) => void, options?: AuthSubscribeOptions): () => void;
   close(): void;
 }
 
@@ -36,7 +47,8 @@ export function newLogoutTransitionId(): string {
 }
 
 const NAME = 'grooveli-auth';
-const TYPES: ReadonlySet<string> = new Set<AuthEventType>(['signed-in', 'signed-out', 'organization-changed', 'session-expired', 'logout-begin', 'logout-complete', 'logout-failed']);
+const TYPES: ReadonlySet<string> = new Set<AuthEventType>(['signed-in', 'signed-out', 'organization-changed', 'session-expired', 'logout-begin', 'logout-complete', 'logout-failed', 'email-verified']);
+const ADVISORY: ReadonlySet<string> = new Set<AuthEventType>(['email-verified']);
 
 export function createAuthChannel(): AuthChannel {
   if (typeof BroadcastChannel === 'undefined') {
@@ -45,11 +57,11 @@ export function createAuthChannel(): AuthChannel {
   const ch = new BroadcastChannel(NAME);
   return {
     post: (type, transitionId) => ch.postMessage({ type, ...(transitionId ? { transitionId } : {}) }),
-    subscribe(listener) {
+    subscribe(listener, options = {}) {
       const onMessage = (e: MessageEvent) => {
         const data = e.data as { type?: unknown; transitionId?: unknown } | null;
         const t = data?.type;
-        if (typeof t === 'string' && TYPES.has(t)) {
+        if (typeof t === 'string' && TYPES.has(t) && (options.advisory || !ADVISORY.has(t))) {
           listener(t as AuthEventType, typeof data?.transitionId === 'string' ? data.transitionId : undefined);
         }
       };

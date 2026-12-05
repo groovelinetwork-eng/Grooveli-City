@@ -7,6 +7,16 @@ export interface AuthFormError {
   fields: Record<string, string>;
 }
 
+/** A Retry-After duration as text ("about 2 minutes"); null when the backend gave none. */
+export function waitText(ms: number | null): string | null {
+  if (ms === null || !Number.isFinite(ms) || ms < 0) return null;
+  if (ms <= 60_000) return 'about a minute';
+  const minutes = Math.ceil(ms / 60_000);
+  if (minutes < 60) return `about ${minutes} minutes`;
+  const hours = Math.ceil(minutes / 60);
+  return hours === 1 ? 'about an hour' : `about ${hours} hours`;
+}
+
 /**
  * Maps an auth failure to user-facing text. Backend messages for 4xx are
  * written for users and deliberately neutral (no account enumeration); we
@@ -18,14 +28,18 @@ export function authErrorMessage(e: unknown, context: 'login' | 'signup' | 'reco
   switch (e.category) {
     case 'unauthenticated':
       return { message: context === 'login' ? 'Incorrect email or password.' : 'Please sign in to continue.', fields };
-    case 'rate-limited':
-      return {
-        message:
-          context === 'login'
-            ? 'Too many sign-in attempts. Wait a few minutes before trying again, or reset your password.'
-            : 'Too many requests. Please wait a while before trying again.',
-        fields,
-      };
+    case 'rate-limited': {
+      if (context === 'login') return { message: 'Too many sign-in attempts. Wait a few minutes before trying again, or reset your password.', fields };
+      const lead =
+        context === 'resend'
+          ? 'Too many verification emails have been requested.'
+          : context === 'verify'
+            ? 'Too many confirmation attempts.'
+            : 'Too many requests.';
+      // An exact wait is shown only when the backend sent Retry-After.
+      const wait = waitText(e.retryAfterMs);
+      return { message: `${lead} ${wait ? `Please try again in ${wait}.` : 'Please wait a while before trying again.'}`, fields };
+    }
     case 'validation':
       return { message: e.message || 'Some details need attention.', fields };
     case 'conflict':

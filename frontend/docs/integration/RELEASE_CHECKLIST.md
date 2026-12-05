@@ -33,6 +33,10 @@
 - [ ] Verify production environment variables are explicit
 - [ ] Verify API proxy target and same-origin cookies
 - [ ] Verify no live mutations or live account operations
+- [ ] Owner review of Assignment 08D email verification UX (see `AUTH_VERIFICATION_HARDENING.md`, "Owner-run acceptance")
+  - Automated: domain auth 32/32; affected web tests 109/109; browser verification 6/6, multi-tab 8/8, API auth 7/7.
+  - Owner pending: visual and screen-reader review, and the Strict Mode check under `next dev`.
+- [ ] **Real email delivery: NOT passed.** Blocked on backend SMTP and `APP_URL` configuration (08C BE-01, BE-02). Run the real-inbox acceptance steps only once the backend confirms the configuration.
 
 ## Automated owner verification
 

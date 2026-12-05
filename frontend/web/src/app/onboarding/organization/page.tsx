@@ -25,6 +25,7 @@ import { useAction } from '@/lib/hooks/use-action';
 import { Wizard } from '@/components/wizard';
 import { ChoiceChips, SelectField, TextArea, TextField } from '@/components/ui/form';
 import { Badge, Button, InfoNotice, LinkButton, MockNotice } from '@/components/ui/primitives';
+import { EmailVerificationNotice } from '@/components/auth/email-verification';
 import { OrgLogo } from '@/components/ui/avatar';
 import { EnterCityButton } from '@/components/enter-city-button';
 
@@ -143,6 +144,8 @@ export default function OrganizationOnboardingPage() {
         <h1>Set up your organisation</h1>
         <p className="muted">Establish your company as a recognisable place in Grooveli City and a collaborative workspace for your team.</p>
       </header>
+      {/* API mode, unverified accounts only; never blocks setup. */}
+      <EmailVerificationNotice context="onboarding" />
       {api ? null : <MockNotice title="Demo workspace">Organisation data stays in this browser. Verification, billing and email invitations are not performed.</MockNotice>}
       <Wizard
         label="Organisation onboarding"

@@ -17,7 +17,9 @@ import { useAuth, useSwitchOrganization } from '@/lib/auth/api-auth';
 import { authErrorMessage, type AuthFormError } from '@/lib/auth/messages';
 import { useCityHref } from '@/lib/city-link';
 import { ORG_NAV_SPECS } from '@/components/shell/org-nav';
-import { ChangePasswordForm, ResendVerificationButton } from './auth-forms';
+import { ChangePasswordForm } from './auth-forms';
+import { EmailVerificationNotice, EmailVerificationStatus } from './email-verification';
+import { emailVerificationState } from '@/lib/auth/verification';
 import { SignOutButton } from './account-menu';
 import { CandidateSummaryCards } from '@/components/applications/api-application-views';
 import { CareerSummaryCard } from '@/components/career/api-career-views';
@@ -122,20 +124,11 @@ export function AccountHome() {
   const cityHref = useCityHref();
   const session = auth.session;
   if (!session) return null;
-  const verified = session.user.emailVerified;
+  const verification = emailVerificationState(session);
   return (
     <div className="stack" style={{ ['--gap' as string]: '20px' }}>
       <PageHeader title={`Welcome, ${session.user.displayName}`} description="Track your applications, build your skills and find your next opportunity." />
-      {verified === false ? (
-        <InfoNotice>
-          <div className="stack" style={{ ['--gap' as string]: '8px' }}>
-            <span>
-              <strong>Confirm your email address.</strong> We sent a link to {session.user.email}.
-            </span>
-            <ResendVerificationButton />
-          </div>
-        </InfoNotice>
-      ) : null}
+      <EmailVerificationNotice context="dashboard" />
       {!session.onboardingComplete ? (
         <Card title="Finish setting up">
           <p className="muted small">Set up your candidate profile to get job matches and apply. Organisation setup opens in a later update.</p>
@@ -160,7 +153,7 @@ export function AccountHome() {
             <div>
               <dt className="muted">Email</dt>
               <dd>
-                {session.user.email} {verified ? <Badge tone="success">Verified</Badge> : verified === false ? <Badge tone="warning">Not verified</Badge> : null}
+                {session.user.email} {verification === 'verified' ? <Badge tone="success">Verified</Badge> : verification === 'unverified' ? <Badge tone="warning">Not verified</Badge> : null}
               </dd>
             </div>
           </dl>
@@ -304,18 +297,7 @@ export function AccountSecurity() {
     <div className="stack" style={{ ['--gap' as string]: '20px' }}>
       <PageHeader title="Account & security" description={`${session.user.displayName} · ${session.user.email}`} />
       <Card title="Email address">
-        {session.user.emailVerified ? (
-          <p className="small">
-            <Badge tone="success">Verified</Badge> {session.user.email}
-          </p>
-        ) : (
-          <div className="stack">
-            <p className="small">
-              {session.user.email} <Badge tone="warning">Not verified</Badge>
-            </p>
-            <ResendVerificationButton />
-          </div>
-        )}
+        <EmailVerificationStatus />
       </Card>
       <Card title="Change password">
         <ChangePasswordForm />

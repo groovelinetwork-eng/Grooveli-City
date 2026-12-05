@@ -21,6 +21,7 @@ import { AvatarEditor, DEFAULT_PERSONALITY, PersonalityEditor, SkillsEditor } fr
 import { ChoiceChips, SelectField, TextArea, TextField } from '@/components/ui/form';
 import { AvatarFigure } from '@/components/ui/avatar';
 import { Badge, Button, InfoNotice, LinkButton, MockNotice } from '@/components/ui/primitives';
+import { EmailVerificationNotice } from '@/components/auth/email-verification';
 
 const ORIENTATIONS: { value: ProfessionalOrientation; label: string; hint: string }[] = [
   { value: 'employee', label: 'Employee', hint: 'Full-time, part-time or contract employment' },
@@ -34,7 +35,13 @@ const MAX_PHOTO_BYTES = 300 * 1024;
 
 export default function CandidateOnboardingPage() {
   const src = useProfileSource();
-  return src.profile ? <CandidateOnboarding src={src} initial={src.profile} /> : <ProfileSourceState src={src} />;
+  return (
+    <div className="stack" style={{ ['--gap' as string]: '16px' }}>
+      {/* API mode, unverified accounts only; never blocks setup. */}
+      <EmailVerificationNotice context="onboarding" />
+      {src.profile ? <CandidateOnboarding src={src} initial={src.profile} /> : <ProfileSourceState src={src} />}
+    </div>
+  );
 }
 
 function CandidateOnboarding({ src, initial }: { src: ProfileSource; initial: EditableProfile }) {
