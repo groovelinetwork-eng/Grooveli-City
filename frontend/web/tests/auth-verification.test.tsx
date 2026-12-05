@@ -4,7 +4,7 @@
  * Finding IDs refer to the 08C audit (frontend/docs/integration/AUTH_VERIFICATION_HARDENING.md).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode, useEffect, type ReactNode } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
@@ -22,10 +22,10 @@ vi.mock('next/navigation', () => ({
 }));
 
 const { QueryProvider } = await import('@/components/query-provider');
-const { AuthProvider } = await import('@/lib/auth/api-auth');
+const { AuthProvider, useAuth, useSwitchOrganization } = await import('@/lib/auth/api-auth');
 const { ApiSignupForm, ResetPasswordForm, VerifyEmailPanel } = await import('@/components/auth/auth-forms');
 const { AccountHome, AccountSecurity } = await import('@/components/auth/account-views');
-const { EmailVerificationNotice } = await import('@/components/auth/email-verification');
+const { EmailVerificationNotice, EmailVerificationStatus } = await import('@/components/auth/email-verification');
 const { emailVerificationState, isUnusableLinkError } = await import('@/lib/auth/verification');
 const { takeTokenFromUrl } = await import('@/lib/auth/one-time-token');
 const { waitText } = await import('@/lib/auth/messages');
@@ -83,6 +83,27 @@ const count = (key: string) => calls.filter((c) => c === key).length;
 const TOKEN = 'v'.repeat(43);
 /** Statements that claim an email was sent or delivered (the backend can't confirm either). */
 const DELIVERY_CLAIM = /\b(we|grooveli) (have |has )?sent\b|\bwas sent to you\b|\bhas been sent\b|\bwas delivered\b|\bhas been delivered\b|\bcheck the email we sent\b/i;
+
+/** In-memory same-origin BroadcastChannel (jsdom has none): delivers to every other instance. */
+class TestBroadcastChannel {
+  static channels = new Set<TestBroadcastChannel>();
+  listeners = new Set<(event: MessageEvent) => void>();
+  constructor(public name: string) {
+    TestBroadcastChannel.channels.add(this);
+  }
+  postMessage(data: unknown) {
+    for (const channel of TestBroadcastChannel.channels) if (channel !== this) for (const listener of channel.listeners) listener({ data } as MessageEvent);
+  }
+  addEventListener(_type: string, listener: EventListenerOrEventListenerObject) {
+    this.listeners.add(listener as (event: MessageEvent) => void);
+  }
+  removeEventListener(_type: string, listener: EventListenerOrEventListenerObject) {
+    this.listeners.delete(listener as (event: MessageEvent) => void);
+  }
+  close() {
+    TestBroadcastChannel.channels.delete(this);
+  }
+}
 
 // ── FE-07: one-time token lifecycle ─────────────────────────────────────
 describe('one-time link tokens (FE-07)', () => {
@@ -438,25 +459,6 @@ describe('signup and an existing session (FE-03)', () => {
 
 // ── FE-04: cross-tab verification sync (provider level) ──────────────────
 describe('cross-tab verification sync (FE-04)', () => {
-  class TestBroadcastChannel {
-    static channels = new Set<TestBroadcastChannel>();
-    listeners = new Set<(event: MessageEvent) => void>();
-    constructor(public name: string) {
-      TestBroadcastChannel.channels.add(this);
-    }
-    postMessage(data: unknown) {
-      for (const channel of TestBroadcastChannel.channels) if (channel !== this) for (const listener of channel.listeners) listener({ data } as MessageEvent);
-    }
-    addEventListener(_type: string, listener: EventListenerOrEventListenerObject) {
-      this.listeners.add(listener as (event: MessageEvent) => void);
-    }
-    removeEventListener(_type: string, listener: EventListenerOrEventListenerObject) {
-      this.listeners.delete(listener as (event: MessageEvent) => void);
-    }
-    close() {
-      TestBroadcastChannel.channels.delete(this);
-    }
-  }
   const client: { current: QueryClient | null } = { current: null };
   function Seed() {
     const qc = useQueryClient();
@@ -537,5 +539,200 @@ describe('cross-tab verification sync (FE-04)', () => {
     expect(seen).toEqual([{ type: 'email-verified' }]);
     expect(JSON.stringify(seen)).not.toContain(TOKEN);
     recorder.close();
+  });
+});
+
+// ── Assignment 09 closeout ───────────────────────────────────────────────
+describe('Assignment 09: account-scoped and race-safe verification', () => {
+  const otherTab = async () => (await import('@grooveli/frontend-domain/api')).createAuthChannel();
+  const accountB = { id: 'u2', displayName: 'Bea Byte', email: 'bea@example.test' };
+  /** Session reads answer with the state at request time; `holdNext` keeps the next read open until released. */
+  function sessionRoute(current: () => unknown) {
+    let hold = false;
+    const held: (() => void)[] = [];
+    routes['GET /auth/session'] = () => {
+      const snapshot = current();
+      const respond = () => (snapshot ? ok(snapshot) : anon());
+      if (!hold) return respond();
+      hold = false;
+      return new Promise<Response>((r) => held.push(() => r(respond())));
+    };
+    return {
+      holdNext: () => (hold = true),
+      releaseAll: () => held.splice(0).forEach((f) => f()),
+      pending: () => held.length,
+    };
+  }
+
+  it('FE-901: a delayed resend answer for account A never shows in account B', async () => {
+    vi.stubGlobal('BroadcastChannel', TestBroadcastChannel);
+    let who: Record<string, unknown> = {};
+    sessionRoute(() => session(who));
+    let releaseResend!: () => void;
+    routes['POST /auth/email/resend'] = () => new Promise<Response>((r) => (releaseResend = () => r(ok(null, 202))));
+    const other = await otherTab();
+    wrap(<EmailVerificationNotice context="dashboard" />);
+    await userEvent.click(await screen.findByTestId('resend-verification'));
+    expect(screen.getByTestId('resend-verification')).toBeDisabled(); // A's request pending
+    who = accountB; // the browser's session becomes B (another tab signed in)
+    act(() => other.post('email-verified'));
+    await waitFor(() => expect(screen.getByTestId('email-verification-notice')).toHaveTextContent('bea@example.test'));
+    await act(async () => releaseResend());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText(/Request accepted/)).toBeNull();
+    expect(screen.getByTestId('resend-verification')).toBeEnabled();
+    expect(screen.getByTestId('resend-verification')).toHaveTextContent('Send a new verification email');
+    other.close();
+  });
+
+  it('FE-901: accepted feedback and cooldown for account A are cleared for account B', async () => {
+    vi.stubGlobal('BroadcastChannel', TestBroadcastChannel);
+    let who: Record<string, unknown> = {};
+    sessionRoute(() => session(who));
+    routes['POST /auth/email/resend'] = () => ok(null, 202);
+    const other = await otherTab();
+    wrap(<EmailVerificationStatus />);
+    await userEvent.click(await screen.findByTestId('resend-verification'));
+    expect(await screen.findByText(/Request accepted/)).toBeInTheDocument();
+    expect(screen.getByTestId('resend-verification')).toBeDisabled();
+    who = accountB;
+    act(() => other.post('email-verified'));
+    await screen.findByText(/bea@example.test/);
+    expect(screen.queryByText(/Request accepted/)).toBeNull();
+    expect(screen.getByTestId('resend-verification')).toBeEnabled();
+    other.close();
+  });
+
+  it('FE-902: rapid repeated clicks send one resend and one verification request', async () => {
+    routes['GET /auth/session'] = () => ok(session());
+    routes['POST /auth/email/resend'] = () => new Promise<Response>(() => undefined);
+    routes['POST /auth/email/verify'] = () => new Promise<Response>(() => undefined);
+    const first = wrap(<EmailVerificationNotice context="dashboard" />);
+    const resend = await screen.findByTestId('resend-verification');
+    fireEvent.click(resend);
+    fireEvent.click(resend);
+    fireEvent.click(resend);
+    await waitFor(() => expect(count('POST /auth/email/resend')).toBe(1));
+    first.unmount();
+    window.history.replaceState(null, '', `/verify-email?token=${TOKEN}`);
+    wrap(<VerifyEmailPanel />);
+    const confirm = await screen.findByRole('button', { name: 'Confirm my email' });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(count('POST /auth/email/verify')).toBe(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(count('POST /auth/email/resend')).toBe(1);
+    expect(count('POST /auth/email/verify')).toBe(1);
+  });
+
+  it('FE-903: verification never adopts a session read that started before it completed', async () => {
+    vi.stubGlobal('BroadcastChannel', TestBroadcastChannel);
+    let verified = false;
+    const reads = sessionRoute(() => session({ emailVerified: verified }));
+    routes['POST /auth/email/verify'] = () => ((verified = true), ok(null));
+    const other = await otherTab();
+    window.history.replaceState(null, '', `/verify-email?token=${TOKEN}`);
+    wrap(<VerifyEmailPanel />);
+    const confirm = await screen.findByRole('button', { name: 'Confirm my email' });
+    await waitFor(() => expect(count('GET /auth/session')).toBe(1));
+    reads.holdNext();
+    act(() => other.post('email-verified')); // an unrelated read starts now and is slow
+    await waitFor(() => expect(reads.pending()).toBe(1));
+    await userEvent.click(confirm);
+    await waitFor(() => expect(count('POST /auth/email/verify')).toBe(1));
+    await act(async () => reads.releaseAll()); // the stale read answers "not verified"
+    expect(await screen.findByText(/this account shows as verified/)).toBeInTheDocument();
+    other.close();
+  });
+
+  it('FE-903: a session answer delayed past logout does not restore the identity', async () => {
+    vi.stubGlobal('BroadcastChannel', TestBroadcastChannel);
+    let signedIn = true;
+    const reads = sessionRoute(() => (signedIn ? session() : null));
+    routes['POST /auth/logout'] = () => ((signedIn = false), ok(null));
+    const other = await otherTab();
+    function Probe() {
+      const auth = useAuth();
+      return (
+        <>
+          <p data-testid="probe">{`${auth.status}:${auth.session?.user.email ?? '-'}`}</p>
+          <button type="button" onClick={() => void auth.logout()}>
+            log out
+          </button>
+        </>
+      );
+    }
+    wrap(<Probe />);
+    await waitFor(() => expect(screen.getByTestId('probe')).toHaveTextContent('authenticated:ada@example.test'));
+    reads.holdNext();
+    act(() => other.post('email-verified')); // read started while still signed in
+    await waitFor(() => expect(reads.pending()).toBe(1));
+    await userEvent.click(screen.getByRole('button', { name: 'log out' }));
+    await waitFor(() => expect(screen.getByTestId('probe')).toHaveTextContent('anonymous:-'));
+    signedIn = true; // even if the late answer says "signed in"
+    await act(async () => reads.releaseAll());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByTestId('probe')).toHaveTextContent('anonymous:-');
+    other.close();
+  });
+
+  it('FE-903: a session answer delayed past an organisation switch does not overwrite it', async () => {
+    vi.stubGlobal('BroadcastChannel', TestBroadcastChannel);
+    let active = 'org-a';
+    const memberships = [
+      { organizationId: 'org-a', roles: ['hr-manager'] },
+      { organizationId: 'org-b', roles: ['org-admin'] },
+    ];
+    const reads = sessionRoute(() => session({ emailVerified: true }, { memberships, activeOrganizationId: active }));
+    routes['PUT /auth/session/active-organization'] = (init) => ((active = (JSON.parse(String(init.body)) as { organizationId: string }).organizationId), ok(session({ emailVerified: true }, { memberships, activeOrganizationId: active })));
+    const other = await otherTab();
+    function Probe() {
+      const auth = useAuth();
+      const sw = useSwitchOrganization();
+      return (
+        <>
+          <p data-testid="probe">{auth.session?.activeOrganizationId ?? '-'}</p>
+          <button type="button" onClick={() => sw.mutate('org-b')}>
+            switch
+          </button>
+        </>
+      );
+    }
+    wrap(<Probe />);
+    await waitFor(() => expect(screen.getByTestId('probe')).toHaveTextContent('org-a'));
+    reads.holdNext();
+    act(() => other.post('email-verified')); // read started under org-a
+    await waitFor(() => expect(reads.pending()).toBe(1));
+    await userEvent.click(screen.getByRole('button', { name: 'switch' }));
+    await waitFor(() => expect(screen.getByTestId('probe')).toHaveTextContent('org-b'));
+    const stale = session({ emailVerified: true }, { memberships, activeOrganizationId: 'org-a' });
+    routes['GET /auth/session'] = () => ok(stale); // only the held read could still answer org-a
+    await act(async () => reads.releaseAll());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByTestId('probe')).toHaveTextContent('org-b');
+    other.close();
+  });
+
+  it('FE-904: after a failed signup, an account signed in elsewhere gets the signed-in page, not the form', async () => {
+    vi.stubGlobal('BroadcastChannel', TestBroadcastChannel);
+    let other: Record<string, unknown> | null = null;
+    routes['GET /auth/session'] = () => (other ? ok(session(other)) : anon());
+    routes['POST /auth/signup'] = () => fail(409, 'CONFLICT', 'We could not create an account with these details.');
+    const channel = await otherTab();
+    wrap(<ApiSignupForm />);
+    await userEvent.type(await screen.findByLabelText(/Your name/), 'New Person');
+    await userEvent.type(screen.getByLabelText(/^Email/), 'new@example.test');
+    await userEvent.type(screen.getByLabelText(/^Password/), 'long-enough-1');
+    await userEvent.type(screen.getByLabelText(/Confirm password/), 'long-enough-1');
+    await userEvent.click(screen.getByRole('checkbox'));
+    await userEvent.click(screen.getByRole('button', { name: /Continue to profile setup/ }));
+    expect(await screen.findByText(/could not create an account with these details/)).toBeInTheDocument();
+    other = accountB; // another tab signs in
+    act(() => channel.post('signed-in'));
+    expect(await screen.findByText("You're already signed in")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Password/)).toBeNull();
+    expect(count('POST /auth/signup')).toBe(1);
+    channel.close();
   });
 });

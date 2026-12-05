@@ -130,6 +130,8 @@ export function ApiAuthProvider({ children }: { children: ReactNode }) {
   const wasAuthenticated = useRef(false);
   const explicitSignOut = useRef(false);
   const lastIdentity = useRef<ReturnType<typeof sessionIdentity> | null>(null);
+  /** The receiving tab's sync for `email-verified`; events arriving meanwhile share it. */
+  const advisorySync = useRef<Promise<void> | null>(null);
 
   const setSignOutIntent = useCallback((value: boolean) => {
     signOutIntentRef.current = value;
@@ -176,6 +178,18 @@ export function ApiAuthProvider({ children }: { children: ReactNode }) {
     },
     [qc],
   );
+
+  /**
+   * Re-reads the session after a change (email verification). A read already in
+   * flight may have started before the change, so it is awaited (never cancelled:
+   * it may belong to a revalidation) and a fresh read follows (Assignment 09, FE-903).
+   * Late answers from an older identity are still discarded by the epoch guard.
+   */
+  const syncSession = useCallback(async () => {
+    const refetch = () => qc.refetchQueries({ queryKey: SESSION_KEY, exact: true }, { cancelRefetch: false });
+    if (qc.getQueryState(SESSION_KEY)?.fetchStatus === 'fetching') await refetch();
+    await refetch();
+  }, [qc]);
 
   /** Hides private content, clears private caches and asks the backend; the answer decides. */
   const revalidate = useCallback(
@@ -277,7 +291,11 @@ export function ApiAuthProvider({ children }: { children: ReactNode }) {
           // A stale or late event must not reopen a signed-out tab or disturb a logout/account switch.
           if (pendingLogout.current || logoutFlight.current || signOutIntentRef.current) return;
           if (qc.getQueryData<SessionState>(SESSION_KEY)?.status !== 'authenticated') return;
-          void qc.refetchQueries({ queryKey: SESSION_KEY, exact: true }, { cancelRefetch: false });
+          // Its fresh read starts after this event arrived, so concurrent events share it (no duplicate reads).
+          if (advisorySync.current) return;
+          advisorySync.current = syncSession().finally(() => {
+            advisorySync.current = null;
+          });
           return;
         }
         if (event === 'logout-begin') {
@@ -326,7 +344,7 @@ export function ApiAuthProvider({ children }: { children: ReactNode }) {
         if (pendingLogout.current || logoutFlight.current) return;
         revalidate(event);
       }, { advisory: true }),
-    [channel, epoch, purgePrivate, qc, revalidate, settleLogout, setSignOutIntent, supersedeLogouts],
+    [channel, epoch, purgePrivate, qc, revalidate, settleLogout, setSignOutIntent, supersedeLogouts, syncSession],
   );
   useEffect(
     () => () => {
@@ -401,9 +419,6 @@ export function ApiAuthProvider({ children }: { children: ReactNode }) {
     await qc.invalidateQueries({ queryKey: SESSION_KEY, exact: true });
   }, [qc]);
 
-  const syncSession = useCallback(async () => {
-    await qc.refetchQueries({ queryKey: SESSION_KEY, exact: true }, { cancelRefetch: false });
-  }, [qc]);
 
   const logout = useCallback((): Promise<LogoutOutcome> => {
     if (logoutFlight.current) return logoutFlight.current.promise;

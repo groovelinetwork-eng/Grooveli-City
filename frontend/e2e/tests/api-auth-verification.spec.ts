@@ -166,6 +166,23 @@ async function signUp(page: Page, kind: 'individual' | 'organization', email: st
 
 const notice = (page: Page) => page.getByTestId('email-verification-notice');
 
+/**
+ * Records auth channel event types seen by a page (no identity is ever on the channel).
+ * Installed after the app's own channel, so the app has handled an event by the time
+ * the recorder lists it (BroadcastChannel delivers in creation order).
+ */
+async function recordAuthEvents(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { __authEvents: string[]; __authRecorder: BroadcastChannel };
+    w.__authEvents = [];
+    w.__authRecorder = new BroadcastChannel('grooveli-auth');
+    w.__authRecorder.onmessage = (e: MessageEvent<{ type: string }>) => w.__authEvents.push(e.data.type);
+  });
+}
+const authEvents = (page: Page) => page.evaluate(() => (window as unknown as { __authEvents: string[] }).__authEvents);
+/** A request issued by the page after everything it has already sent; resolves once the fixture answered it. */
+const roundTrip = (page: Page) => page.evaluate(() => fetch('/api/v1/health').then((r) => r.status));
+
 test.describe('API email verification journeys (fixture backend)', () => {
   test('candidate: signup → onboarding notice → verification link → refreshed account status', async ({ page, context }) => {
     const fixture = await installFixture(context);
@@ -277,10 +294,14 @@ test.describe('API email verification journeys (fixture backend)', () => {
       await page.getByTestId('sign-out').click(); // the account page's own sign-out (its header has no account menu)
       await expect.poll(() => fixture.state.logoutRequests).toBe(1);
       await expect(page.getByText('ada@example.test')).toHaveCount(0);
+      await recordAuthEvents(page);
       const before = fixture.sessionChecks(page);
       await verifyTab.getByRole('button', { name: 'Confirm my email' }).click();
       await expect(verifyTab.getByRole('heading', { name: 'Email address confirmed' })).toBeVisible();
-      await page.waitForTimeout(500);
+      // Observable completion instead of a fixed wait: the signed-out tab has received the event,
+      // and a request it issues afterwards has been answered.
+      await expect.poll(() => authEvents(page)).toContain('email-verified');
+      expect(await roundTrip(page)).toBe(200);
       expect(fixture.sessionChecks(page)).toBe(before); // the event was ignored mid-logout
       await expect(page.getByText('ada@example.test')).toHaveCount(0);
     } finally {

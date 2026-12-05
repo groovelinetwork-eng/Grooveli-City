@@ -49,8 +49,9 @@ function LoginForm() {
                 <p className="small">
                   <strong>{p.displayName}</strong> — {p.description}
                 </p>
-                <Button variant="primary" onClick={() => go(p.id)} pending={signIn.pending} data-testid={`persona-${p.id}`}>
-                  Continue as {p.label.toLowerCase()}
+                {/* Outline buttons aligned to the card foot: six solid primaries competed with each other. */}
+                <Button onClick={() => go(p.id)} pending={signIn.pending} data-testid={`persona-${p.id}`} style={{ marginTop: 'auto' }}>
+                  Continue as {p.displayName}
                 </Button>
               </li>
             ))}

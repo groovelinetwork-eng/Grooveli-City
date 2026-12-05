@@ -104,6 +104,14 @@ describe('mock mode (no API auth provider)', () => {
     }
   });
 
+  it('analytics charts hires and exits as two series from the workforce history (Assignment 10.1)', async () => {
+    await getService().auth.signInDemo('org-admin');
+    const r = render(<QueryProvider><AnalyticsPage /></QueryProvider>);
+    // Kestrel Systems fixture, June 2026: 2 hires, 1 exit (previously drawn only as a net bar of 1).
+    expect(await screen.findByRole('img', { name: /^Hires and exits by month: 06 Hires 2, Exits 1; 07 Hires 1, Exits 0;/ })).toBeInTheDocument();
+    r.unmount();
+  });
+
   it('never called the API in mock mode', () => {
     expect(fetchSpy.mock.calls.filter(([u]) => String(u).includes('/api/v1'))).toHaveLength(0);
   });

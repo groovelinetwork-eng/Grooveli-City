@@ -205,6 +205,8 @@ export function ApiSignupForm({ onAuthenticated }: { onAuthenticated?: () => voi
       {
         onSuccess: () => (onAuthenticated ? onAuthenticated() : router.replace(accountType === 'candidate' ? '/onboarding/candidate' : '/onboarding/organization')),
         onError: (err) => {
+          // A failed attempt is no longer "this form's own sign-in": the signed-in protection applies again (FE-904).
+          submitted.current = false;
           const m = authErrorMessage(err, 'signup');
           setError(m);
           setErrors(m.fields);
@@ -519,6 +521,8 @@ export function VerifyEmailPanel() {
   const verify = useVerifyEmail();
   const [failure, setFailure] = useState<VerifyFailure | null>(null);
   const [checking, setChecking] = useState(false);
+  /** Set synchronously: repeat clicks before the pending state renders send nothing (FE-902). */
+  const inFlight = useRef(false);
   if (token === undefined) return null;
 
   if (verify.isSuccess) {
@@ -546,9 +550,13 @@ export function VerifyEmailPanel() {
   }
 
   const confirm = () => {
-    if (verify.isPending) return;
+    if (inFlight.current || verify.isPending) return;
+    inFlight.current = true;
     setFailure(null);
     verify.mutate(token, {
+      onSettled: () => {
+        inFlight.current = false;
+      },
       onError: (err) => {
         if (isUnusableLinkError(err)) setFailure({ kind: 'link' });
         else if (isApiError(err) && err.outcomeUnknown) setFailure({ kind: 'uncertain' });

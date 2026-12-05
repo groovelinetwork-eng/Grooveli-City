@@ -5,7 +5,7 @@
  * nothing here claims that an email was delivered: the backend accepts a
  * request to send one and cannot confirm delivery.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { isApiError } from '@grooveli/frontend-domain/api';
 import { Badge, Button, InfoNotice } from '@/components/ui/primitives';
 import { config } from '@/lib/config';
@@ -21,6 +21,10 @@ type Feedback = { tone: 'status' | 'error'; message: string };
  * - After an accepted request it pauses for a minute, then can be used again.
  * - 429 waits for Retry-After when the backend sends it; otherwise the same pause.
  * - A lost connection is reported as uncertain; nothing is resent automatically.
+ *
+ * Callers key it by the account id, so feedback, cooldown and pending state belong
+ * to one account: an account change remounts it, and a late answer for the previous
+ * account has no mounted listener to update (Assignment 09, FE-901).
  */
 export function ResendVerificationButton() {
   const auth = useOptionalAuth();
@@ -28,6 +32,8 @@ export function ResendVerificationButton() {
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [cooldownUntil, setCooldownUntil] = useState<number | null>(null);
+  /** Set synchronously: blocks repeat clicks that arrive before the pending state renders (FE-902). */
+  const inFlight = useRef(false);
 
   useEffect(() => {
     if (cooldownUntil === null) return;
@@ -40,9 +46,13 @@ export function ResendVerificationButton() {
   const coolingDown = cooldownUntil !== null;
 
   const request = () => {
-    if (resend.isPending || coolingDown) return;
+    if (inFlight.current || resend.isPending || coolingDown) return;
+    inFlight.current = true;
     setFeedback(null);
     resend.mutate(undefined, {
+      onSettled: () => {
+        inFlight.current = false;
+      },
       onSuccess: () => {
         setAccepted(true);
         setFeedback({
@@ -100,7 +110,7 @@ export function EmailVerificationNotice({ context }: { context: 'onboarding' | '
           {context === 'onboarding' ? ' You can keep setting up while you wait.' : ''}
         </span>
         <span className="small muted">Can&apos;t find it? Check your spam or junk folder, or request a new email. Delivery can&apos;t be confirmed from here.</span>
-        <ResendVerificationButton />
+        <ResendVerificationButton key={auth.session.user.id} />
       </div>
     </InfoNotice>
   );
@@ -136,7 +146,7 @@ export function EmailVerificationStatus() {
         Open the verification link Grooveli emails to this address. Links expire after {VERIFICATION_LINK_LIFETIME}. Can&apos;t find it? Check your spam or junk folder, or request a new email. Delivery
         can&apos;t be confirmed from here.
       </p>
-      <ResendVerificationButton />
+      <ResendVerificationButton key={session.user.id} />
     </div>
   );
 }

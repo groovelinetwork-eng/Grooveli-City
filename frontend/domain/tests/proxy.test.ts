@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApiProxy, filterCookieHeader, parseApiPath, parseProxyTarget, rewriteSetCookies } from '../src/api/proxy';
+import { createApiClient } from '../src/api/client';
+import type { ApiError } from '../src/api/errors';
 
 const ORIGIN = 'http://localhost:3000';
 const TARGET = 'https://api.example.test';
@@ -234,5 +236,26 @@ describe('proxy helpers', () => {
     expect(filterCookieHeader('a=1; grooveli_session=x')).toBe('grooveli_session=x');
     expect(filterCookieHeader('a=1')).toBeNull();
     expect(rewriteSetCookies(['grooveli_session=; Path=/; Domain=.example.test; Max-Age=0'])).toEqual(['grooveli_session=; Path=/; Max-Age=0']);
+  });
+});
+
+// ── Assignment 09 / FE-905: rate-limit metadata survives the proxy ───────
+describe('Retry-After through the same-origin proxy', () => {
+  it('passes a 429 and its Retry-After to the browser client, which exposes the wait', async () => {
+    const up = upstream(() => new Response(JSON.stringify({ success: false, message: 'Too many requests', error: { code: 'RATE_LIMITED' } }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '120' } }));
+    const proxy = createApiProxy({ target: TARGET, fetch: up.fetch });
+    const res = await proxy(req('/api/v1/auth/email/resend', { method: 'POST', headers: { origin: ORIGIN } }));
+    expect(res.status).toBe(429);
+    expect(res.headers.get('retry-after')).toBe('120');
+
+    // The browser client behind the proxy (same origin) turns it into retryAfterMs; nothing is invented when absent.
+    const viaProxy = ((input: RequestInfo | URL, init: RequestInit = {}) => proxy(new Request(new URL(String(input), ORIGIN), { ...init, headers: { ...(init.headers as Record<string, string>), origin: ORIGIN } }))) as typeof fetch;
+    const client = createApiClient({ baseUrl: '/api/v1', fetch: viaProxy });
+    const e = (await client.post('/auth/email/resend', { timeoutProfile: 'auth' }).catch((x) => x)) as ApiError;
+    expect(e).toMatchObject({ category: 'rate-limited', retryAfterMs: 120_000 });
+
+    const bare = createApiProxy({ target: TARGET, fetch: upstream(() => new Response(JSON.stringify({ success: false, message: 'Too many', error: { code: 'RATE_LIMITED' } }), { status: 429, headers: { 'content-type': 'application/json' } })).fetch });
+    const bareClient = createApiClient({ baseUrl: '/api/v1', fetch: ((input: RequestInfo | URL, init: RequestInit = {}) => bare(new Request(new URL(String(input), ORIGIN), { ...init, headers: { ...(init.headers as Record<string, string>), origin: ORIGIN } }))) as typeof fetch });
+    expect(await bareClient.post('/auth/email/resend', { timeoutProfile: 'auth' }).catch((x) => x)).toMatchObject({ category: 'rate-limited', retryAfterMs: null });
   });
 });
