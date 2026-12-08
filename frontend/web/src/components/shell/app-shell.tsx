@@ -142,7 +142,7 @@ export function AppShell({
             <button ref={toggleRef} type="button" className="btn btn-sm menu-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls="app-sidebar" aria-label="Open navigation">
               ☰
             </button>
-            <span className="small muted">{areaLabel}</span>
+            <span className="small muted topbar-area">{areaLabel}</span>
             {api ? <ApiOrgSwitcher /> : (
               <>
                 <MockBadge>Demo mode</MockBadge>
@@ -164,7 +164,14 @@ export function AppShell({
             {api ? <ApiAccountMenu /> : (
             <details style={{ position: 'relative' }}>
               <summary className="btn btn-sm" style={{ listStyle: 'none' }}>
-                {persona ? `${persona.displayName} · ${persona.label}` : 'Account'}
+                {persona ? (
+                  <>
+                    {persona.displayName}
+                    <span className="topbar-role"> · {persona.label}</span>
+                  </>
+                ) : (
+                  'Account'
+                )}
               </summary>
               <div className="card" style={{ position: 'absolute', right: 0, top: 44, zIndex: 30, width: 240 }}>
                 <div className="stack" style={{ ['--gap' as string]: '6px' }}>

@@ -9,7 +9,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { isPlausibleToken, postLoginPath, safeReturnPath, validateEmail, validateNewPassword, type AccountType } from '@grooveli/frontend-domain/api';
+import { isApiError, postLoginPath, safeReturnPath, SignupIdentityMismatchError, validateEmail, validateNewPassword, type AccountType } from '@grooveli/frontend-domain/api';
 import { Button, Card, InfoNotice, LinkButton } from '@/components/ui/primitives';
 import { Checkbox, ChoiceChips, PasswordField, TextField } from '@/components/ui/form';
 import { useConnectivity } from '@/lib/api/hooks';
@@ -18,12 +18,15 @@ import {
   useChangePassword,
   useForgotPassword,
   useLogin,
-  useResendVerification,
+  useOptionalAuth,
   useResetPassword,
   useSignup,
   useVerifyEmail,
 } from '@/lib/auth/api-auth';
 import { authErrorMessage, type AuthFormError } from '@/lib/auth/messages';
+import { useOneTimeToken } from '@/lib/auth/one-time-token';
+import { emailVerificationState, isUnusableLinkError, VERIFICATION_LINK_LIFETIME } from '@/lib/auth/verification';
+import { SignOutButton } from './account-menu';
 
 function FormError({ error }: { error: AuthFormError | null }) {
   if (!error) return null;
@@ -39,21 +42,6 @@ function WakingNotice({ pending }: { pending: boolean }) {
       {c.status === 'waking' ? 'Waking up the Grooveli server — this can take up to a minute. Please keep this page open.' : 'Still working…'}
     </p>
   );
-}
-
-/** Reads a one-time token from the URL once, then removes it from the address bar and history. */
-function useOneTimeToken(): string | null | undefined {
-  const [token, setToken] = useState<string | null | undefined>(undefined);
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    const t = url.searchParams.get('token');
-    setToken(isPlausibleToken(t) ? t : null);
-    if (url.searchParams.has('token')) {
-      url.searchParams.delete('token');
-      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
-    }
-  }, []);
-  return token;
 }
 
 /** The city is not a Next.js route (static build / dev rewrite), so returning to it needs a full page load. */
@@ -156,9 +144,12 @@ export function ApiLoginForm({ onAuthenticated }: { onAuthenticated?: () => void
 type UiAccountType = 'individual' | 'organization';
 
 export function ApiSignupForm({ onAuthenticated }: { onAuthenticated?: () => void } = {}) {
+  const auth = useAuth();
   const router = useRouter();
   const params = useSearchParams();
   const signup = useSignup();
+  /** Set once this form submits, so its own new session is not mistaken for an earlier sign-in. */
+  const submitted = useRef(false);
   const [type, setType] = useState<UiAccountType>(params.get('type') === 'organization' ? 'organization' : 'individual');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -167,6 +158,28 @@ export function ApiSignupForm({ onAuthenticated }: { onAuthenticated?: () => voi
   const [terms, setTerms] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<AuthFormError | null>(null);
+  const [mismatch, setMismatch] = useState(false);
+
+  // Already signed in when the page opened: never replace that identity silently.
+  if (auth.status === 'authenticated' && auth.session && !submitted.current) {
+    return (
+      <div className="container section" style={{ maxWidth: 640 }}>
+        <Card title="You're already signed in">
+          <div className="stack">
+            <p>
+              This browser is signed in as <strong>{auth.session.user.displayName}</strong> ({auth.session.user.email}). To create a different account, sign out first.
+            </p>
+            <div className="row">
+              <LinkButton href={postLoginPath(auth.session, null)} variant="primary">
+                Continue as {auth.session.user.displayName}
+              </LinkButton>
+              <SignOutButton variant="ghost" />
+            </div>
+          </div>
+        </Card>
+      </div>
+    );
+  }
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -182,17 +195,23 @@ export function ApiSignupForm({ onAuthenticated }: { onAuthenticated?: () => voi
     if (!terms) errs.terms = 'Please accept the terms to continue.';
     setErrors(errs);
     setError(null);
+    setMismatch(false);
     if (Object.keys(errs).length) return;
     // Only the documented self-service account types; roles are never chosen here.
     const accountType: AccountType = type === 'individual' ? 'candidate' : 'organization';
+    submitted.current = true;
     signup.mutate(
       { name, email, password, accountType },
       {
         onSuccess: () => (onAuthenticated ? onAuthenticated() : router.replace(accountType === 'candidate' ? '/onboarding/candidate' : '/onboarding/organization')),
         onError: (err) => {
+          // A failed attempt is no longer "this form's own sign-in": the signed-in protection applies again (FE-904).
+          submitted.current = false;
           const m = authErrorMessage(err, 'signup');
           setError(m);
           setErrors(m.fields);
+          // The confirmed session is another account: it is kept as it is, and the signup is not resent.
+          setMismatch(err instanceof SignupIdentityMismatchError);
         },
       },
     );
@@ -202,7 +221,7 @@ export function ApiSignupForm({ onAuthenticated }: { onAuthenticated?: () => voi
     <div className="container section" style={{ maxWidth: 640 }}>
       <form className="card stack" style={{ ['--gap' as string]: '16px' }} onSubmit={submit} noValidate aria-labelledby="signup-title">
         <h1 id="signup-title">Create your Grooveli account</h1>
-        <p className="muted small">We&apos;ll email you a link to confirm your address. You can start setting up straight away.</p>
+        <p className="muted small">After your account is created, Grooveli will email a link to confirm your address. You can start setting up straight away.</p>
         <ChoiceChips<UiAccountType>
           legend="I'm joining as"
           value={type}
@@ -234,6 +253,12 @@ export function ApiSignupForm({ onAuthenticated }: { onAuthenticated?: () => voi
           ) : null}
         </div>
         <FormError error={error} />
+        {mismatch ? (
+          <div className="row">
+            <SignOutButton variant="ghost" />
+            <span className="small muted">Then sign in with the email address you just registered.</span>
+          </div>
+        ) : null}
         <WakingNotice pending={signup.isPending} />
         <div className="row-between">
           <Button type="submit" variant="primary" pending={signup.isPending}>
@@ -306,6 +331,7 @@ export function ResetPasswordForm() {
   const [confirm, setConfirm] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<AuthFormError | null>(null);
+  const [linkUnusable, setLinkUnusable] = useState(false);
   const [done, setDone] = useState(false);
 
   if (token === undefined) return null;
@@ -346,6 +372,7 @@ export function ResetPasswordForm() {
     else if (confirm !== password) errs.confirm = 'The passwords do not match.';
     setErrors(errs);
     setError(null);
+    setLinkUnusable(false);
     if (Object.keys(errs).length) return;
     reset.mutate(
       { token, password },
@@ -356,8 +383,15 @@ export function ResetPasswordForm() {
           setDone(true);
         },
         onError: (err) => {
+          // Structured: 400 VALIDATION_FAILED with a `token` field. Other errors (a rejected password, a rate limit) are not link problems.
+          if (isUnusableLinkError(err)) {
+            setLinkUnusable(true);
+            setError({ message: "This reset link can't be used. It may be invalid or expired (links last 30 minutes), or it may already have been used.", fields: {} });
+            setErrors({});
+            return;
+          }
           const m = authErrorMessage(err, 'reset');
-          setError(m.fields.token ? { message: 'This reset link is invalid, has expired or was already used. Request a new one.', fields: {} } : m);
+          setError(m);
           setErrors({ ...(m.fields.password ? { password: m.fields.password } : {}) });
         },
       },
@@ -369,7 +403,7 @@ export function ResetPasswordForm() {
         <PasswordField label="New password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password} hint="At least 10 characters." required />
         <PasswordField label="Confirm new password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={errors.confirm} required />
         <FormError error={error} />
-        {error?.message.includes('Request a new one') ? (
+        {linkUnusable ? (
           <div>
             <LinkButton href="/forgot-password">Request a new link</LinkButton>
           </div>
@@ -386,93 +420,207 @@ export function ResetPasswordForm() {
 }
 
 // ── Verify email (token from email) ──────────────────────────────────────
+/**
+ * The verify endpoint does not say which account a link belonged to. So:
+ * success wording is about "the address this link was sent to"; this tab's own
+ * session is re-read and shown as the backend reports it; no account is switched
+ * and no other account is named.
+ */
+type VerifyFailure = { kind: 'link' } | { kind: 'uncertain' } | { kind: 'other'; error: AuthFormError };
+
+function VerifiedSessionSummary() {
+  const auth = useOptionalAuth();
+  if (!auth) return null;
+  const session = auth.session;
+  if (auth.status === 'loading' || auth.status === 'revalidating') {
+    return (
+      <p className="small muted" role="status">
+        Checking your account…
+      </p>
+    );
+  }
+  if (!session) {
+    if (auth.status === 'unavailable' || auth.status === 'error') {
+      return (
+        <div className="stack">
+          <p className="small muted">We couldn&apos;t check your account just now. Your account page will show its current status.</p>
+          <div>
+            <LinkButton href="/account">Go to my account</LinkButton>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div className="stack">
+        <p className="small muted">Sign in to continue.</p>
+        <div>
+          <LinkButton href="/login" variant="primary">
+            Sign in
+          </LinkButton>
+        </div>
+      </div>
+    );
+  }
+  const state = emailVerificationState(session);
+  if (state === 'verified') {
+    return (
+      <div className="stack">
+        <p className="small">You&apos;re signed in as {session.user.email}, and this account shows as verified.</p>
+        <div>
+          <LinkButton href="/dashboard" variant="primary">
+            Continue
+          </LinkButton>
+        </div>
+      </div>
+    );
+  }
+  if (state === 'unverified') {
+    return (
+      <div className="stack">
+        <p className="small">
+          You&apos;re signed in as {session.user.email}, which still shows as not verified. If the link was for a different account, sign in to that account. Otherwise, request a new
+          link from your account page.
+        </p>
+        <div className="row">
+          <LinkButton href="/account" variant="primary">
+            Go to my account
+          </LinkButton>
+          <SignOutButton variant="ghost" />
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="stack">
+      <p className="small muted">You&apos;re signed in as {session.user.email}. Your account page shows its current verification status.</p>
+      <div>
+        <LinkButton href="/account">Go to my account</LinkButton>
+      </div>
+    </div>
+  );
+}
+
+/** Where to ask for a new link: the account page needs a session, so signed-out visitors sign in first. */
+function NewLinkAction() {
+  const auth = useOptionalAuth();
+  const session = auth?.session;
+  if (!session) return <LinkButton href="/login?next=%2Faccount">Sign in to request a new link</LinkButton>;
+  if (emailVerificationState(session) === 'verified') {
+    return (
+      <LinkButton href="/dashboard" variant="primary">
+        Continue
+      </LinkButton>
+    );
+  }
+  return <LinkButton href="/account">Request a new link</LinkButton>;
+}
+
 export function VerifyEmailPanel() {
   const token = useOneTimeToken();
+  const auth = useOptionalAuth();
   const verify = useVerifyEmail();
-  const [error, setError] = useState<AuthFormError | null>(null);
+  const [failure, setFailure] = useState<VerifyFailure | null>(null);
+  const [checking, setChecking] = useState(false);
+  /** Set synchronously: repeat clicks before the pending state renders send nothing (FE-902). */
+  const inFlight = useRef(false);
   if (token === undefined) return null;
+
   if (verify.isSuccess) {
     return (
-      <Card title="Email confirmed">
+      <Card title="Email address confirmed">
         <div className="stack">
-          <p>Thanks, your email address is confirmed.</p>
+          <p>The verification link was accepted: the email address it was sent to is now confirmed.</p>
+          <VerifiedSessionSummary />
+        </div>
+      </Card>
+    );
+  }
+
+  if (token === null) {
+    return (
+      <Card title="This verification link is incomplete">
+        <div className="stack">
+          <p className="muted">Open the link from your most recent verification email. If it still doesn&apos;t work, request a new one.</p>
           <div>
-            <LinkButton href="/dashboard" variant="primary">
-              Continue
-            </LinkButton>
+            <NewLinkAction />
           </div>
         </div>
       </Card>
     );
   }
-  if (token === null) {
+
+  const confirm = () => {
+    if (inFlight.current || verify.isPending) return;
+    inFlight.current = true;
+    setFailure(null);
+    verify.mutate(token, {
+      onSettled: () => {
+        inFlight.current = false;
+      },
+      onError: (err) => {
+        if (isUnusableLinkError(err)) setFailure({ kind: 'link' });
+        else if (isApiError(err) && err.outcomeUnknown) setFailure({ kind: 'uncertain' });
+        else setFailure({ kind: 'other', error: authErrorMessage(err, 'verify') });
+      },
+    });
+  };
+
+  if (failure?.kind === 'link') {
+    const signedInVerified = emailVerificationState(auth?.session) === 'verified';
     return (
-      <Card title="This verification link is incomplete">
-        <p className="muted">Open the link from your most recent verification email. Signed in? You can ask for a new email from your account page.</p>
-        <div style={{ marginTop: 12 }}>
-          <LinkButton href="/account">Go to my account</LinkButton>
+      <Card title="This verification link can't be used">
+        <div className="stack">
+          <p className="muted">
+            It may be invalid or expired (links last {VERIFICATION_LINK_LIFETIME}), or it may already have been used. Only the newest link sent to an address works.
+          </p>
+          {signedInVerified ? <p className="small">The account you&apos;re signed in to ({auth?.session?.user.email}) already shows as verified.</p> : null}
+          <div>
+            <NewLinkAction />
+          </div>
         </div>
       </Card>
     );
   }
+
+  const uncertain = failure?.kind === 'uncertain';
+  const signedIn = !!auth?.session;
   return (
     <Card title="Confirm your email address">
       <div className="stack">
-        <p className="muted">Select the button to confirm this email address for your Grooveli account.</p>
-        <FormError error={error} />
+        <p className="muted">Select the button to confirm the email address this link was sent to. Confirming doesn&apos;t change which account you&apos;re signed in to.</p>
+        {uncertain ? (
+          <InfoNotice tone="error">
+            We couldn&apos;t confirm the result because the connection was interrupted. Your email may already be verified.{' '}
+            {signedIn ? 'Check your status before trying again.' : 'Sign in to check your status, or try again.'}
+          </InfoNotice>
+        ) : null}
+        {failure?.kind === 'other' ? <FormError error={failure.error} /> : null}
+        {uncertain && signedIn && !checking ? <VerifiedSessionSummary /> : null}
         <WakingNotice pending={verify.isPending} />
         <div className="row">
-          <Button
-            variant="primary"
-            pending={verify.isPending}
-            onClick={() => {
-              if (verify.isPending) return;
-              setError(null);
-              verify.mutate(token, {
-                onError: (err) => {
-                  const m = authErrorMessage(err, 'verify');
-                  setError(m.fields.token ? { message: 'This verification link is invalid, has expired or was already used. Sign in and request a new one from your account page.', fields: {} } : m);
-                },
-              });
-            }}
-          >
-            Confirm my email
+          <Button variant="primary" pending={verify.isPending} onClick={confirm}>
+            {failure ? 'Try confirming again' : 'Confirm my email'}
           </Button>
-          {error ? <LinkButton href="/account">Request a new email</LinkButton> : null}
+          {uncertain && auth && signedIn ? (
+            <Button
+              pending={checking}
+              onClick={async () => {
+                if (checking) return;
+                setChecking(true);
+                try {
+                  await auth.syncSession();
+                } finally {
+                  setChecking(false);
+                }
+              }}
+            >
+              Check my verification status
+            </Button>
+          ) : null}
+          {uncertain && !signedIn ? <LinkButton href="/login?next=%2Faccount">Sign in to check</LinkButton> : null}
         </div>
       </div>
     </Card>
-  );
-}
-
-// ── Signed-in account security ───────────────────────────────────────────
-export function ResendVerificationButton() {
-  const resend = useResendVerification();
-  const [error, setError] = useState<AuthFormError | null>(null);
-  if (resend.isSuccess) {
-    return (
-      <p className="small" role="status">
-        A new verification email has been requested. Delivery can&apos;t be confirmed here; check your inbox and spam folder.
-      </p>
-    );
-  }
-  return (
-    <div className="stack" style={{ ['--gap' as string]: '6px' }}>
-      <div>
-        <Button
-          size="sm"
-          pending={resend.isPending}
-          onClick={() => {
-            if (resend.isPending) return;
-            setError(null);
-            resend.mutate(undefined, { onError: (err) => setError(authErrorMessage(err, 'resend')) });
-          }}
-        >
-          Send a new verification email
-        </Button>
-      </div>
-      <FormError error={error} />
-    </div>
   );
 }
 

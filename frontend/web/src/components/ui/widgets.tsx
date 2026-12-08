@@ -231,9 +231,11 @@ export function Dialog({
 export interface Datum {
   label: string;
   value: number;
+  /** Second series value, used only when the chart is given `series` names. */
+  value2?: number;
 }
 
-function DataFallback({ data, caption, format }: { data: Datum[]; caption: string; format: (n: number) => string }) {
+function DataFallback({ data, caption, format, series }: { data: Datum[]; caption: string; format: (n: number) => string; series?: [string, string] }) {
   return (
     <details className="chart-data">
       <summary>View data table</summary>
@@ -243,8 +245,13 @@ function DataFallback({ data, caption, format }: { data: Datum[]; caption: strin
           <tr>
             <th scope="col">Label</th>
             <th scope="col" className="num">
-              Value
+              {series ? series[0] : 'Value'}
             </th>
+            {series ? (
+              <th scope="col" className="num">
+                {series[1]}
+              </th>
+            ) : null}
           </tr>
         </thead>
         <tbody>
@@ -252,6 +259,7 @@ function DataFallback({ data, caption, format }: { data: Datum[]; caption: strin
             <tr key={d.label}>
               <td>{d.label}</td>
               <td className="num">{format(d.value)}</td>
+              {series ? <td className="num">{format(d.value2 ?? 0)}</td> : null}
             </tr>
           ))}
         </tbody>
@@ -265,13 +273,17 @@ export function BarChart({
   title,
   format = (n) => n.toLocaleString(),
   horizontal,
+  series,
 }: {
   data: Datum[];
   title: string;
   format?: (n: number) => string;
   horizontal?: boolean;
+  /** Names of two series to draw side by side per label (`value` and `value2`). Vertical charts only. */
+  series?: [string, string];
 }) {
-  const max = Math.max(1, ...data.map((d) => d.value));
+  const paired = !horizontal && !!series;
+  const max = Math.max(1, ...data.map((d) => d.value), ...(paired ? data.map((d) => d.value2 ?? 0) : []));
   if (horizontal) {
     return (
       <figure className="stack" style={{ ['--gap' as string]: '6px' }}>
@@ -294,14 +306,37 @@ export function BarChart({
   const w = 560;
   const h = 200;
   const bw = (w - 40) / Math.max(1, data.length);
+  const describe = (d: Datum) => (paired ? `${d.label} ${series![0]} ${format(d.value)}, ${series![1]} ${format(d.value2 ?? 0)}` : `${d.label} ${format(d.value)}`);
   return (
     <figure>
-      <svg className="chart" viewBox={`0 0 ${w} ${h + 24}`} role="img" aria-label={`${title}: ${data.map((d) => `${d.label} ${format(d.value)}`).join(', ')}`}>
+      {paired ? (
+        <div className="chart-legend small muted" aria-hidden="true">
+          <span>
+            <i className="swatch-bar" /> {series![0]}
+          </span>
+          <span>
+            <i className="swatch-bar swatch-bar-alt" /> {series![1]}
+          </span>
+        </div>
+      ) : null}
+      <svg className="chart" viewBox={`0 0 ${w} ${h + 24}`} role="img" aria-label={`${title}: ${data.map(describe).join(paired ? '; ' : ', ')}`}>
         {[0.25, 0.5, 0.75, 1].map((t) => (
           <line key={t} className="grid-line" x1={30} x2={w} y1={h - t * (h - 20)} y2={h - t * (h - 20)} />
         ))}
         {data.map((d, i) => {
           const bh = (d.value / max) * (h - 20);
+          if (paired) {
+            const bh2 = ((d.value2 ?? 0) / max) * (h - 20);
+            return (
+              <g key={d.label}>
+                <rect className="bar" x={34 + i * bw + bw * 0.15} y={h - bh} width={bw * 0.34} height={bh} rx={3} />
+                <rect className="bar-alt" x={34 + i * bw + bw * 0.51} y={h - bh2} width={bw * 0.34} height={bh2} rx={3} />
+                <text x={34 + i * bw + bw / 2} y={h + 16} textAnchor="middle">
+                  {d.label}
+                </text>
+              </g>
+            );
+          }
           return (
             <g key={d.label}>
               <rect className="bar" x={34 + i * bw + bw * 0.15} y={h - bh} width={bw * 0.7} height={bh} rx={3} />
@@ -312,7 +347,7 @@ export function BarChart({
           );
         })}
       </svg>
-      <DataFallback data={data} caption={title} format={format} />
+      <DataFallback data={data} caption={title} format={format} series={paired ? series : undefined} />
     </figure>
   );
 }

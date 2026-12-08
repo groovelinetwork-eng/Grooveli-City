@@ -24,6 +24,12 @@ svg {
 }
 a {
   color: var(--g-primary);
+  /* Quieter underline: links stay identifiable without colour alone, but read less heavily in lists. */
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+a:hover {
+  text-decoration-thickness: 2px;
 }
 h1,
 h2,
@@ -45,6 +51,11 @@ h3 {
   outline: 3px solid var(--g-focus);
   outline-offset: 2px;
   border-radius: 4px;
+}
+/* Headings and regions that receive focus programmatically (wizard steps, route changes) are not
+   controls: screen readers still announce them, but they should not look like a focused input. */
+[tabindex='-1']:focus {
+  outline: none;
 }
 .sr-only {
   position: absolute;
@@ -159,6 +170,21 @@ h3 {
   cursor: pointer;
   white-space: nowrap;
   transition: background 0.15s, border-color 0.15s, transform 0.05s;
+}
+/* Pending indicator inside a busy button (replaces the hourglass emoji). Static ring under reduced motion. */
+.btn-spinner {
+  width: 0.9em;
+  height: 0.9em;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: btn-spin 0.7s linear infinite;
+}
+@keyframes btn-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .btn:hover {
   border-color: var(--g-primary);
@@ -325,6 +351,25 @@ h3 {
   border: 1px solid var(--g-border);
   border-radius: var(--g-radius-sm);
 }
+input[type='file'] {
+  font-size: 0.875rem;
+  color: var(--g-text-muted);
+}
+input[type='file']::file-selector-button {
+  margin-right: 10px;
+  min-height: 34px;
+  padding: 4px 12px;
+  border-radius: var(--g-radius-sm);
+  border: 1px solid var(--g-border);
+  background: var(--g-surface);
+  color: var(--g-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+input[type='file']:hover::file-selector-button {
+  border-color: var(--g-primary);
+}
 .textarea {
   min-height: 96px;
   resize: vertical;
@@ -469,6 +514,10 @@ table.table {
   border-radius: 999px;
   overflow: hidden;
 }
+/* A bar directly after a description (block-flow cards) needs breathing room; flex stacks use their gap. */
+.card > p + .progress {
+  margin-top: 10px;
+}
 .progress > div {
   height: 100%;
   background: linear-gradient(90deg, var(--g-primary), var(--g-cyan-500));
@@ -579,6 +628,25 @@ dialog.dialog::backdrop {
 .chart .bar-alt {
   fill: var(--g-cyan-600);
 }
+.chart-legend {
+  display: flex;
+  gap: 14px;
+  margin-bottom: 6px;
+}
+.chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.swatch-bar {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--g-primary);
+}
+.swatch-bar-alt {
+  background: var(--g-cyan-600);
+}
 .chart .line {
   fill: none;
   stroke: var(--g-primary);
@@ -663,8 +731,11 @@ details.chart-data summary {
   background: rgb(255 255 255 / 7%);
 }
 .sidebar a.nav-link[aria-current='page'] {
-  background: linear-gradient(90deg, rgb(79 47 216 / 75%), rgb(34 211 238 / 25%));
+  /* Flat cyan marker, as in the city HUD: current page reads clearly without a decorative gradient. */
+  background: rgb(34 211 238 / 13%);
+  box-shadow: inset 3px 0 0 var(--g-cyan-400);
   color: #fff;
+  font-weight: 600;
 }
 .sidebar .nav-locked {
   display: flex;
@@ -720,6 +791,19 @@ details.chart-data summary {
   .menu-toggle {
     display: inline-flex;
   }
+  /* Narrow topbar: the area label repeats the organisation switcher and the role repeats the badge,
+     so both are hidden visually to keep the bar short. They stay in the accessibility tree (same
+     pattern as .sr-only), so screen readers still hear the workspace and the account's role. */
+  .topbar-area,
+  .topbar-role {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
   .main {
     padding: 16px;
   }
@@ -761,6 +845,38 @@ details.chart-data summary {
 .site-header a[aria-current='page'] {
   color: var(--g-cyan-400);
 }
+/* Phones: the six section links become one scrollable row under the brand instead of wrapping into
+   three or four lines above the page. Padding keeps focus outlines inside the scroll box. */
+@media (max-width: 720px) {
+  .site-header .container {
+    row-gap: 6px;
+    padding-block: 10px 6px;
+  }
+  .site-header nav {
+    order: 3;
+    flex: 1 0 100%;
+    flex-wrap: nowrap;
+    gap: 18px;
+    overflow-x: auto;
+    /* End padding = fade width, so the last link can scroll fully clear of the fade; scroll-padding
+       makes keyboard focus bring each link fully into view rather than leaving it under the fade. */
+    padding: 5px 33px 5px 5px;
+    margin-inline: -5px;
+    scroll-padding-inline: 5px 33px;
+    font-size: 0.9rem;
+    white-space: nowrap;
+    scrollbar-width: none;
+    /* Fade at the right edge hints that more sections scroll into view. */
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  }
+  .site-header nav::-webkit-scrollbar {
+    display: none;
+  }
+  /* While a link inside has keyboard focus, show every link at full contrast. */
+  .site-header nav:has(:focus-visible) {
+    mask-image: none;
+  }
+}
 .logo {
   font-family: var(--g-font-display);
   font-weight: 700;
@@ -794,6 +910,35 @@ details.chart-data summary {
   color: #c7d2fe;
   font-size: 1.1rem;
   max-width: 560px;
+}
+/* Hero with a city screenshot: copy and image side by side from 960px, stacked (copy first) below. */
+.hero-layout {
+  display: grid;
+  gap: 36px;
+  align-items: center;
+}
+@media (min-width: 960px) {
+  .hero-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+    gap: 48px;
+  }
+}
+.hero-visual {
+  width: 100%;
+  max-width: 560px;
+}
+.hero-visual img {
+  width: 100%;
+  height: auto;
+  border-radius: var(--g-radius-lg);
+  border: 1px solid rgb(79 224 245 / 28%);
+  box-shadow: 0 18px 44px rgb(2 8 23 / 45%);
+  background: var(--g-navy-800);
+}
+.hero-visual figcaption {
+  margin-top: 8px;
+  font-size: 0.8rem;
+  color: #c7d2fe;
 }
 /* Pages that render client-side (search-param listings, sign-in) arrive after the first paint.
    Keeping the footer below the fold until then avoids a visible layout shift (CLS).

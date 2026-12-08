@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/query-core';
 import {
   ApiError,
+  SignupIdentityMismatchError,
   accessFromSession,
+  createAuthChannel,
   adaptCityMe,
   createApiClient,
   createAuthService,
@@ -10,6 +12,7 @@ import {
   decideRoute,
   homePathFor,
   isPlausibleToken,
+  normalizeEmail,
   postLoginPath,
   queryKeys,
   reconcileSessionCache,
@@ -114,9 +117,41 @@ describe('signup', () => {
       'POST /auth/signup': (init) => ((body = JSON.parse(String(init.body))), ok(sessionDto({ memberships: [] }), 201)),
       'GET /auth/session': () => ok(sessionDto({ memberships: [] })),
     });
-    const s = await auth.signup({ name: ' Ada ', email: 'ada@example.test', password: 'long-enough-1', accountType: 'candidate' });
+    const s = await auth.signup({ name: ' Ada ', email: 't@example.test', password: 'long-enough-1', accountType: 'candidate' });
     expect(s.memberships).toEqual([]);
-    expect(body).toEqual({ name: 'Ada', email: 'ada@example.test', password: 'long-enough-1', accountType: 'candidate' });
+    expect(body).toEqual({ name: 'Ada', email: 't@example.test', password: 'long-enough-1', accountType: 'candidate' });
+  });
+  // 08D / FE-03: an uncertain signup is matched to the submitted address, never to whoever is signed in.
+  it('an uncertain signup is accepted only when the confirmed session is the submitted account (normalised email)', async () => {
+    const { auth, calls } = service({ 'GET /health': health, 'POST /auth/signup': hang, 'GET /auth/session': () => ok(sessionDto({ memberships: [] })) });
+    const s = await auth.signup({ name: 'Test', email: '  T@Example.TEST ', password: 'long-enough-1', accountType: 'candidate' });
+    expect(s.user.email).toBe('t@example.test');
+    expect(calls.filter((c) => c === 'POST /auth/signup')).toHaveLength(1);
+  });
+  it('an uncertain signup with a different signed-in account is unresolved, keeps that session and is never resent', async () => {
+    const { auth, calls } = service({ 'GET /health': health, 'POST /auth/signup': hang, 'GET /auth/session': () => ok(sessionDto()) });
+    const e = (await auth.signup({ name: 'New', email: 'new@example.test', password: 'long-enough-1', accountType: 'candidate' }).catch((x) => x)) as ApiError;
+    expect(e).toBeInstanceOf(SignupIdentityMismatchError);
+    expect(e).toBeInstanceOf(ApiError);
+    expect(e.message).toMatch(/still signed in to a different account/);
+    expect(e.message).not.toMatch(/t@example\.test|new@example\.test/); // no identity in the message
+    expect(calls.filter((c) => c === 'POST /auth/signup')).toHaveLength(1);
+    expect(calls.filter((c) => c === 'POST /auth/logout')).toHaveLength(0);
+  });
+  it('a completed signup whose confirmed session is another account is not accepted either', async () => {
+    const { auth, calls } = service({ 'GET /health': health, 'POST /auth/signup': () => ok(sessionDto(), 201), 'GET /auth/session': () => ok(sessionDto()) });
+    await expect(auth.signup({ name: 'New', email: 'new@example.test', password: 'long-enough-1', accountType: 'organization' })).rejects.toBeInstanceOf(SignupIdentityMismatchError);
+    expect(calls.filter((c) => c === 'POST /auth/signup')).toHaveLength(1);
+  });
+  it('an uncertain signup with no session stays unconfirmed (no second signup)', async () => {
+    const { auth, calls } = service({ 'GET /health': health, 'POST /auth/signup': hang, 'GET /auth/session': anon });
+    const e = (await auth.signup({ name: 'New', email: 'new@example.test', password: 'long-enough-1', accountType: 'candidate' }).catch((x) => x)) as ApiError;
+    expect(e).not.toBeInstanceOf(SignupIdentityMismatchError);
+    expect(e.message).toMatch(/could not confirm whether this completed/);
+    expect(calls.filter((c) => c === 'POST /auth/signup')).toHaveLength(1);
+  });
+  it('normalises emails the way the backend does', () => {
+    expect(normalizeEmail('  Ada@Example.TEST ')).toBe('ada@example.test');
   });
   it('reports duplicates with the backend’s neutral message', async () => {
     const { auth } = service({ 'GET /health': health, 'POST /auth/signup': () => err(409, 'CONFLICT', 'We could not create an account with these details.') });
@@ -196,6 +231,15 @@ describe('password and email operations', () => {
       verify: { token: 'v'.repeat(32) },
       resend: null,
     });
+  });
+  it('keeps structured token errors (code, field) for invalid, expired and used links, and Retry-After for rate limits', async () => {
+    const { auth } = service({
+      'GET /health': health,
+      'POST /auth/email/verify': () => err(400, 'VALIDATION_FAILED', 'This link has already been used', { token: 'Already used' }),
+      'POST /auth/email/resend': () => new Response(JSON.stringify({ success: false, message: 'Too many requests', error: { code: 'RATE_LIMITED' } }), { status: 429, headers: { 'content-type': 'application/json', 'Retry-After': '120' } }),
+    });
+    await expect(auth.verifyEmail('v'.repeat(43))).rejects.toMatchObject({ category: 'validation', code: 'VALIDATION_FAILED', fields: { token: 'Already used' } });
+    await expect(auth.resendVerification()).rejects.toMatchObject({ category: 'rate-limited', retryAfterMs: 120_000 });
   });
   it('surfaces invalid/expired tokens and wrong current passwords as validation errors with fields', async () => {
     const { auth } = service({
@@ -330,5 +374,23 @@ describe('city identity', () => {
     expect(v).not.toHaveProperty('email');
     const bad = adaptCityMe({ displayName: 'X', level: 1, levelProgress: 2, avatar: { body: 9 } as never }, 'GET /city/me')!;
     expect(bad).toMatchObject({ avatar: DEFAULT_AVATAR, avatarFromProfile: false, levelProgress: 1 });
+  });
+});
+
+// ── 08D / FE-04: advisory verification event on the auth channel ──────────
+describe('auth channel advisory events', () => {
+  it('delivers email-verified only to listeners that opt in, with no identity', async () => {
+    const sender = createAuthChannel();
+    const city = createAuthChannel();
+    const web = createAuthChannel();
+    const cityEvents: string[] = [];
+    const webEvents: string[] = [];
+    city.subscribe((t) => cityEvents.push(t));
+    web.subscribe((t) => webEvents.push(t), { advisory: true });
+    sender.post('email-verified');
+    sender.post('signed-out');
+    await vi.waitFor(() => expect(webEvents).toEqual(['email-verified', 'signed-out']));
+    await vi.waitFor(() => expect(cityEvents).toEqual(['signed-out']));
+    for (const c of [sender, city, web]) c.close();
   });
 });

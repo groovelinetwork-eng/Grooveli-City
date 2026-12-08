@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { APP_NAME } from '@grooveli/shared';
 import { DISTRICTS, JOBS, ORGANIZATIONS, CITY_EVENTS } from '@grooveli/frontend-domain';
@@ -43,27 +44,42 @@ export default function HomePage() {
   return (
     <>
       <section className="hero">
-        <div className="container stack" style={{ ['--gap' as string]: '20px' }}>
-          <DemoBadge />
-          <h1>
-            A career platform
-            <br />
-            you can walk around in.
-          </h1>
-          <p>
-            {APP_NAME} connects people, organisations and opportunities through a living virtual city. Every game mechanic points to a real career
-            outcome: discovery, skills, applications, interviews and hires.
-          </p>
-          <div className="row">
-            <Link className="btn btn-primary" href="/signup">
-              Start your journey
-            </Link>
-            <EnterCityButton />
-            <Link className="btn btn-ghost" href="/opportunities" style={{ color: '#fff' }}>
-              Browse jobs without the city →
-            </Link>
+        <div className="container hero-layout">
+          <div className="stack" style={{ ['--gap' as string]: '20px' }}>
+            <DemoBadge />
+            <h1>
+              A career platform
+              <br />
+              you can walk around in.
+            </h1>
+            <p>
+              {APP_NAME} connects people, organisations and opportunities through a living virtual city. Every game mechanic points to a real career
+              outcome: discovery, skills, applications, interviews and hires.
+            </p>
+            <div className="row">
+              <Link className="btn btn-primary" href="/signup">
+                Start your journey
+              </Link>
+              <EnterCityButton />
+              <Link className="btn btn-ghost" href="/opportunities" style={{ color: '#fff' }}>
+                Browse jobs without the city →
+              </Link>
+            </div>
+            <HomeStats mock={mock} />
           </div>
-          <HomeStats mock={mock} />
+          {/* A screenshot of the implemented city (Assignment 10.1), not a 3D scene: Three.js is never
+              loaded on this page. Priority: it is the largest above-the-fold image on desktop. */}
+          <figure className="hero-visual">
+            <Image
+              src="/images/grooveli-city-day.webp"
+              width={1240}
+              height={930}
+              priority
+              sizes="(min-width: 960px) 540px, (min-width: 600px) 560px, calc(100vw - 32px)"
+              alt="Grooveli City by day: the central plaza surrounded by district buildings, company billboards and a jobs board."
+            />
+            <figcaption>Grooveli City, captured from the demo build.</figcaption>
+          </figure>
         </div>
       </section>
 
