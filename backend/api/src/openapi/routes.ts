@@ -90,6 +90,12 @@ const system = section('System', { access: 'public' }, [
 ]);
 
 const auth = section('Auth', { access: 'public' }, [
+  ['post', '/realtime/tickets', 'createRealtimeTicket', 'One-time ticket for a live channel', {
+    access: 'user', added: true, status: 201, rateLimit: '60/min per user',
+    body: obj({ channel: enumOf(['games', 'presence']) }, { strict: true }),
+    returns: obj({ ticket: str(), expiresAt: dateTime() }),
+    description: 'For browsers behind the frontend’s same-origin API proxy, which cannot carry WebSockets or send the session cookie to the API host. Get a ticket through the proxy, then connect straight to the API host with ?ticket=<ticket> on the WebSocket URL. Single use, valid for 60 seconds, ends with the login.',
+  }],
   ['post', '/auth/signup', 'signup', 'Create an account', {
     body: ref('SignupRequest'), returns: ref('Session'), status: 201, setsCookie: true, rateLimit: '5/hour per IP',
     conflict: 'Email already registered (returned as a generic message to avoid account enumeration)',
@@ -585,7 +591,27 @@ const gamesS = section('Games', { access: 'user' }, [
     description: 'practice: you play every side, no clock. solo-challenge needs a computer opponent (none yet for 2+ player games: 400; the puzzle is single-player, so solo-challenge and practice both work). timeControl [added] applies to invite-friend games; matchmaking uses the default (chess and checkers: 10 minutes, no increment; ludo: 5 minutes plus 5 s per action; puzzle: no clock).',
   }],
   ['post', '/games/{gameId}/matchmaking', 'joinMatchmaking', 'Join matchmaking', { raw: true, returns: ref('GameSession'), state: 'Game not available' }],
-  ['post', '/games/sessions/{sessionId}/invitations', 'inviteToGame', 'Invite a connection', { raw: true, body: obj({ connectionId: id() }, { strict: true }), returns: obj({ inviteId: id() }), status: 201 }],
+  ['post', '/games/sessions/{sessionId}/invitations', 'inviteToGame', 'Invite a connection', {
+    raw: true, body: obj({ connectionId: id() }, { strict: true }), returns: obj({ inviteId: id() }), status: 201,
+    description: 'The invitee gets a notification whose href is /city?gameSession=<sessionId>&invite=<inviteId>.',
+  }],
+  ['get', '/games/invitations', 'listGameInvitations', 'My pending game invitations', {
+    raw: true, added: true,
+    returns: obj({ invitations: arr(obj({ inviteId: id(), sessionId: id(), gameId: ref('GameId'), from: obj({ playerId: id(), displayName: str() }), players: int(), maxPlayers: int(), createdAt: dateTime() })) }),
+    description: 'Invitations to games still waiting for players that you have not joined, newest first (up to 100). Join with POST /games/sessions/{sessionId}/join.',
+  }],
+  ['post', '/games/invitations/{inviteId}/decline', 'declineGameInvitation', 'Decline an invitation', {
+    raw: true, added: true, returns: obj({ inviteId: id(), declined: { type: 'boolean' } }), description: 'Removes the invitation. 404 if it is not yours.',
+  }],
+  ['get', '/games/sessions', 'listMyGameSessions', 'My game sessions', {
+    raw: true, added: true, query: { status: str({ description: 'Comma-separated: waiting, active, finished, cancelled. Default: waiting,active' }) },
+    returns: obj({ sessions: arr(ref('GameSession')) }), description: 'Sessions you are a player in, most recently updated first (up to 50). Use it to resume games after a reload.',
+  }],
+  ['post', '/games/sessions/{sessionId}/leave', 'leaveGameSession', 'Leave or cancel a game that has not started', {
+    raw: true, added: true, returns: obj({ sessionId: id(), status: enumOf(['left', 'cancelled']) }),
+    state: 'Game already started (resign instead) or over',
+    description: 'Waiting sessions only. The host of an invite-friend game, or the last player in a lobby, cancels it: status becomes "cancelled", its invitations are removed and the other players are notified. Anyone else just leaves.',
+  }],
   ['post', '/games/sessions/{sessionId}/join', 'joinGameSession', 'Join a session', { raw: true, returns: ref('GameSession'), state: 'Session full or finished' }],
   ['get', '/games/sessions/{sessionId}', 'getGameSession', 'Session state', { raw: true, returns: ref('GameSession') }],
   ['get', '/games/sessions/{sessionId}/result', 'getGameResult', 'Session result', { raw: true, returns: ref('GameResult'), state: 'Session not finished' }],

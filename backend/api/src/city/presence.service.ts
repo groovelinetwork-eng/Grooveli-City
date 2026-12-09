@@ -53,7 +53,7 @@ interface Player {
  * Client → server: { type: "update", district, position: {x, z}, status }
  * Server → client: { type: "snapshot", players }, { type: "presence", player }, { type: "leave", id }, { type: "error", message }
  *
- * Sign-in uses the normal session cookie; the Origin must be an allowed web origin.
+ * Sign-in uses the session cookie, or a one-time ticket from POST /realtime/tickets; the Origin must be an allowed web origin.
  * Who sees whom follows presenceVisibility (everyone / connections / hidden) and blocks.
  * State is in memory on this instance: run one instance, or move it to Redis pub/sub before scaling out.
  */
@@ -107,12 +107,13 @@ export class PresenceService implements OnApplicationBootstrap, OnApplicationShu
 
   private async upgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
     try {
-      const path = (req.url ?? '').split('?')[0];
+      const [path, query] = (req.url ?? '').split('?');
       if (path !== PRESENCE_PATH) return; // other upgrade handlers may own other paths
       const origin = req.headers.origin;
       if (origin && !env().corsOrigins.includes(origin)) return this.reject(socket, 403, 'Forbidden');
-      const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
-      const user = await this.sessions.userForToken(token);
+      // A one-time ticket (from POST /realtime/tickets, for browsers behind the API proxy) or the session cookie.
+      const ticket = new URLSearchParams(query ?? '').get('ticket');
+      const user = ticket ? await this.sessions.userForTicket(ticket, 'presence') : await this.sessions.userForToken(parseCookies(req.headers.cookie)[SESSION_COOKIE]);
       if (!user) return this.reject(socket, 401, 'Unauthorized');
       this.wss.handleUpgrade(req, socket, head, (ws) => void this.connect(user, ws));
     } catch (err) {

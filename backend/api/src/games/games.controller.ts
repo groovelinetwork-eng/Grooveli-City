@@ -1,9 +1,10 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { User } from '@prisma/client';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { ApiRequest, CurrentUser, PlatformAdmin, Public } from '../auth/auth.decorators';
+import { ApiError } from '../common/api-exception.filter';
 import { ok } from '../common/responses';
 import { ZodPipe, zId } from '../common/zod';
 import { GAME_IDS, GamesService } from './games.service';
@@ -20,6 +21,7 @@ const SessionBody = z
 const MoveBody = z.object({ move: z.unknown(), expectedSeq: z.number().int().min(0).optional() }).strict();
 const DrawBody = z.object({ action: z.enum(['offer', 'accept', 'decline']) }).strict();
 const InviteBody = z.object({ connectionId: zId }).strict();
+const SESSION_STATUSES = ['waiting', 'active', 'finished', 'cancelled'];
 const AvailabilityBody = z.object({ availability: z.enum(['coming-soon', 'available', 'maintenance']), message: z.string().trim().max(200).optional() }).strict();
 
 /** Game responses are NOT wrapped in the envelope (the city reads them directly); errors still are. */
@@ -56,6 +58,36 @@ export class GamesController {
   @Post('sessions/:sessionId/join')
   async join(@CurrentUser() user: User, @Param('sessionId', idPipe) id: string) {
     return this.games.join(user, id);
+  }
+
+  /** Your waiting and active games (or ?status=waiting,active,finished,cancelled). [added] */
+  @Get('sessions')
+  async mySessions(@CurrentUser() user: User, @Query('status') status?: string) {
+    const statuses = (status ?? 'waiting,active').split(',').map((s) => s.trim());
+    if (!statuses.length || statuses.some((s) => !SESSION_STATUSES.includes(s))) {
+      throw new ApiError(HttpStatus.BAD_REQUEST, 'VALIDATION_FAILED', 'Invalid status', { status: `Use any of ${SESSION_STATUSES.join(', ')}` });
+    }
+    return this.games.mySessions(user, statuses);
+  }
+
+  /** Invitations to games still waiting for players. [added] */
+  @Get('invitations')
+  async invitations(@CurrentUser() user: User) {
+    return this.games.invitations(user);
+  }
+
+  /** Decline (remove) an invitation. [added] */
+  @HttpCode(200)
+  @Post('invitations/:inviteId/decline')
+  async decline(@CurrentUser() user: User, @Param('inviteId', idPipe) inviteId: string) {
+    return this.games.declineInvitation(user, inviteId);
+  }
+
+  /** Leave a game that hasn't started; the host (or last player) cancels it. [added] */
+  @HttpCode(200)
+  @Post('sessions/:sessionId/leave')
+  async leave(@CurrentUser() user: User, @Param('sessionId', idPipe) id: string) {
+    return this.games.leave(user, id);
   }
 
   @Get('sessions/:sessionId')

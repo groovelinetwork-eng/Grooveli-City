@@ -35,6 +35,13 @@ const schema = z.object({
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default('Grooveli City <no-reply@grooveli.local>'),
 
+  /**
+   * Shared secret for the frontend's same-origin API proxy. When the proxy sends it in
+   * `x-grooveli-proxy-secret`, the visitor IP it sends in `x-grooveli-client-ip` is used
+   * for rate limits of signed-out requests (sign-up, login). Unset: the header is ignored.
+   */
+  PROXY_SHARED_SECRET: z.string().min(32).optional(),
+
   /** Secret for one-way markers (e.g. "has answered this anonymous survey"). Long random value in production. */
   HASH_SECRET: z.string().min(16).default('grooveli-dev-hash-secret-change-me'),
 

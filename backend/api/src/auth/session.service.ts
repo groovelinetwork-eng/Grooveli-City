@@ -5,6 +5,9 @@ import { newToken, sha256 } from '../common/crypto';
 import { env } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
 
+export type WsChannel = 'games' | 'presence';
+export const WS_TICKET_TTL_MS = 60_000;
+
 export const SESSION_COOKIE = 'grooveli_session';
 const DAY = 24 * 60 * 60 * 1000;
 /** Extend the session at most once an hour to keep writes low. */
@@ -82,6 +85,34 @@ export class SessionService {
 
     const { user, ...rest } = session;
     return { session: rest, user };
+  }
+
+  // ── WebSocket tickets ────────────────────────────────────────────────────
+  // Browsers behind the frontend's same-origin proxy can't send the session cookie to the
+  // API host (the proxy can't carry WebSockets). They get a short-lived, single-use ticket
+  // through the proxy and connect to the API host with it. Kept in memory: one API instance
+  // (move to Redis with the rate limits before running several).
+  private readonly tickets = new Map<string, { sessionId: string; channel: WsChannel; expiresAt: number }>();
+
+  issueTicket(sessionId: string, channel: WsChannel): { ticket: string; expiresAt: string } {
+    const now = Date.now();
+    for (const [k, t] of this.tickets) if (t.expiresAt <= now) this.tickets.delete(k);
+    const ticket = newToken();
+    const expiresAt = now + WS_TICKET_TTL_MS;
+    this.tickets.set(sha256(ticket), { sessionId, channel, expiresAt });
+    return { ticket, expiresAt: new Date(expiresAt).toISOString() };
+  }
+
+  /** The user for a ticket, used once. Null if unknown, used, expired, for another channel, or the login has ended. */
+  async userForTicket(ticket: string | null | undefined, channel: WsChannel): Promise<User | null> {
+    if (!ticket || ticket.length > 100) return null;
+    const key = sha256(ticket);
+    const t = this.tickets.get(key);
+    this.tickets.delete(key);
+    if (!t || t.channel !== channel || t.expiresAt <= Date.now()) return null;
+    const session = await this.prisma.session.findUnique({ where: { id: t.sessionId }, include: { user: true } });
+    if (!session || session.revokedAt || session.expiresAt.getTime() <= Date.now() || session.user.deletedAt || session.user.suspendedAt) return null;
+    return session.user;
   }
 
   /** Session lookup for non-HTTP transports (WebSocket upgrade). Does not slide the cookie. */

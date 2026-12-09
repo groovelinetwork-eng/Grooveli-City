@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { UserThrottlerGuard } from './common/throttle.guard';
 import { AppController } from './app.controller';
 import { AuditModule } from './audit/audit.service';
 import { AuthModule } from './auth/auth.module';
@@ -36,9 +37,9 @@ import { PrismaModule } from './prisma/prisma.service';
   ],
   controllers: [AppController],
   providers: [
-    // Order matters: rate limit → session → organisation access.
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Order matters: session → rate limit (per signed-in user, else per visitor IP) → organisation access.
     { provide: APP_GUARD, useExisting: SessionGuard },
+    { provide: APP_GUARD, useClass: UserThrottlerGuard },
     { provide: APP_GUARD, useExisting: OrgAccessGuard },
   ],
 })

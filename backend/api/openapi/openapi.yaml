@@ -55,7 +55,9 @@ info:
 
     ## Rate limits
 
-    Default 120 requests/minute per session (60/min per IP when signed out). Stricter limits are noted per operation.
+    Default 120 requests/minute per signed-in user; signed-out requests count per visitor IP. Stricter limits are noted per operation.
+    Behind the frontend's API proxy, the proxy sends the visitor IP in `x-grooveli-client-ip` with the shared secret in
+    `x-grooveli-proxy-secret` (API setting PROXY_SHARED_SECRET); without it, all signed-out traffic through the proxy shares one limit.
 
     Over the limit returns 429 `RATE_LIMITED` with `Retry-After`.
 
@@ -81,8 +83,10 @@ info:
 
     ## Live games (WebSocket)
 
-    `wss://<host>/api/v1/realtime/games?sessionId=<id>` — session cookie, allowed Origin, players of that session only (401/403/404
-    otherwise).
+    `wss://<host>/api/v1/realtime/games?sessionId=<id>&ticket=<ticket>` — signs in with a one-time ticket from `POST /realtime/tickets` (`{
+    "channel": "games" }`) or the session cookie; allowed Origin; players of that session only (401/403/404 otherwise). Behind the
+    frontend's same-origin proxy, use a ticket: get it through the proxy, then connect directly to the API host. The frontend's origin must
+    be in the API's CORS_ORIGINS.
 
     - Client → server: `{ "type": "move", "move", "expectedSeq"? }`, `{ "type": "resign" }`, `{ "type": "offer-draw" | "accept-draw" |
     "decline-draw" }`, `{ "type": "sync" }`.
@@ -96,8 +100,8 @@ info:
 
     ## Real-time presence (WebSocket)
 
-    `wss://<host>/api/v1/realtime/presence` — signs in with the session cookie; the `Origin` must be an allowed web origin (401/403
-    otherwise).
+    `wss://<host>/api/v1/realtime/presence?ticket=<ticket>` — signs in with a one-time ticket from `POST /realtime/tickets` (`{ "channel":
+    "presence" }`) or the session cookie; the `Origin` must be an allowed web origin (401/403 otherwise).
 
     - Client → server: `{ "type": "update", "district", "position": { "x", "z" }, "status": "exploring" | "at-event" | "in-building" |
     "idle" }` — at most 2 accepted per second.
@@ -241,6 +245,82 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
       x-access: public
+      x-added: true
+  /realtime/tickets:
+    post:
+      operationId: createRealtimeTicket
+      summary: One-time ticket for a live channel [added]
+      description: >-
+        **Access:** Signed in
+
+
+        **Rate limit:** 60/min per user
+
+
+
+
+        For browsers behind the frontend’s same-origin API proxy, which cannot carry WebSockets or send the session cookie to the API host.
+        Get a ticket through the proxy, then connect straight to the API host with ?ticket=<ticket> on the WebSocket URL. Single use, valid
+        for 60 seconds, ends with the login.
+      tags:
+        - Auth
+      security:
+        - cookieAuth: []
+      parameters: []
+      responses:
+        '201':
+          description: OK
+          headers:
+            X-Request-Id:
+              description: Unique request ID (also accepted on the request for tracing)
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiSuccess'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          ticket:
+                            type: string
+                          expiresAt:
+                            type: string
+                            format: date-time
+                            example: '2026-11-23T09:30:00.000Z'
+                        required:
+                          - ticket
+                          - expiresAt
+                    required:
+                      - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                channel:
+                  type: string
+                  enum:
+                    - games
+                    - presence
+              required:
+                - channel
+              additionalProperties: false
+      x-access: user
+      x-rate-limit: 60/min per user
       x-added: true
   /auth/signup:
     post:
@@ -13276,7 +13356,12 @@ paths:
     post:
       operationId: inviteToGame
       summary: Invite a connection
-      description: '**Access:** Signed in'
+      description: |-
+        **Access:** Signed in
+
+
+
+        The invitee gets a notification whose href is /city?gameSession=<sessionId>&invite=<inviteId>.
       tags:
         - Games
       security:
@@ -13336,6 +13421,268 @@ paths:
                 - connectionId
               additionalProperties: false
       x-access: user
+  /games/invitations:
+    get:
+      operationId: listGameInvitations
+      summary: My pending game invitations [added]
+      description: >-
+        **Access:** Signed in
+
+
+
+
+        Invitations to games still waiting for players that you have not joined, newest first (up to 100). Join with POST
+        /games/sessions/{sessionId}/join.
+      tags:
+        - Games
+      security:
+        - cookieAuth: []
+      parameters: []
+      responses:
+        '200':
+          description: OK (not enveloped)
+          headers:
+            X-Request-Id:
+              description: Unique request ID (also accepted on the request for tracing)
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  invitations:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        inviteId:
+                          type: string
+                          minLength: 1
+                          maxLength: 64
+                          description: Opaque identifier
+                        sessionId:
+                          type: string
+                          minLength: 1
+                          maxLength: 64
+                          description: Opaque identifier
+                        gameId:
+                          $ref: '#/components/schemas/GameId'
+                        from:
+                          type: object
+                          properties:
+                            playerId:
+                              type: string
+                              minLength: 1
+                              maxLength: 64
+                              description: Opaque identifier
+                            displayName:
+                              type: string
+                          required:
+                            - playerId
+                            - displayName
+                        players:
+                          type: integer
+                        maxPlayers:
+                          type: integer
+                        createdAt:
+                          type: string
+                          format: date-time
+                          example: '2026-11-23T09:30:00.000Z'
+                      required:
+                        - inviteId
+                        - sessionId
+                        - gameId
+                        - from
+                        - players
+                        - maxPlayers
+                        - createdAt
+                required:
+                  - invitations
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      x-access: user
+      x-added: true
+  /games/invitations/{inviteId}/decline:
+    post:
+      operationId: declineGameInvitation
+      summary: Decline an invitation [added]
+      description: |-
+        **Access:** Signed in
+
+
+
+        Removes the invitation. 404 if it is not yours.
+      tags:
+        - Games
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: inviteId
+          in: path
+          required: true
+          description: inviteId
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        '200':
+          description: OK (not enveloped)
+          headers:
+            X-Request-Id:
+              description: Unique request ID (also accepted on the request for tracing)
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  inviteId:
+                    type: string
+                    minLength: 1
+                    maxLength: 64
+                    description: Opaque identifier
+                  declined:
+                    type: boolean
+                required:
+                  - inviteId
+                  - declined
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      x-access: user
+      x-added: true
+  /games/sessions:
+    get:
+      operationId: listMyGameSessions
+      summary: My game sessions [added]
+      description: |-
+        **Access:** Signed in
+
+
+
+        Sessions you are a player in, most recently updated first (up to 50). Use it to resume games after a reload.
+      tags:
+        - Games
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            description: 'Comma-separated: waiting, active, finished, cancelled. Default: waiting,active'
+      responses:
+        '200':
+          description: OK (not enveloped)
+          headers:
+            X-Request-Id:
+              description: Unique request ID (also accepted on the request for tracing)
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GameSession'
+                required:
+                  - sessions
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      x-access: user
+      x-added: true
+  /games/sessions/{sessionId}/leave:
+    post:
+      operationId: leaveGameSession
+      summary: Leave or cancel a game that has not started [added]
+      description: >-
+        **Access:** Signed in
+
+
+        **409 NOT_ALLOWED_IN_STATE:** Game already started (resign instead) or over
+
+
+
+
+        Waiting sessions only. The host of an invite-friend game, or the last player in a lobby, cancels it: status becomes "cancelled", its
+        invitations are removed and the other players are notified. Anyone else just leaves.
+      tags:
+        - Games
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          description: Game session ID
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        '200':
+          description: OK (not enveloped)
+          headers:
+            X-Request-Id:
+              description: Unique request ID (also accepted on the request for tracing)
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessionId:
+                    type: string
+                    minLength: 1
+                    maxLength: 64
+                    description: Opaque identifier
+                  status:
+                    type: string
+                    enum:
+                      - left
+                      - cancelled
+                required:
+                  - sessionId
+                  - status
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      x-access: user
+      x-added: true
   /games/sessions/{sessionId}/join:
     post:
       operationId: joinGameSession

@@ -2,7 +2,7 @@
 
 > Generated from `src/openapi/routes.ts` by `pnpm openapi:export`. Do not edit by hand.
 
-Base URL: `/api/v1`. **210 operations**, of which **46** are marked **[added]** (not in the frontend's original list; added for production).
+Base URL: `/api/v1`. **215 operations**, of which **51** are marked **[added]** (not in the frontend's original list; added for production).
 Interactive docs: run the API and open `/api/docs`.
 
 ## System
@@ -16,6 +16,7 @@ Interactive docs: run the API and open `/api/docs`.
 
 | Method | Path | Summary | Access | Module |
 |---|---|---|---|---|
+| POST | `/realtime/tickets` | One-time ticket for a live channel **[added]** | Signed in |  |
 | POST | `/auth/signup` | Create an account | Public |  |
 | POST | `/auth/login` | Sign in | Public |  |
 | POST | `/auth/logout` | Sign out | Signed in |  |
@@ -295,6 +296,10 @@ Interactive docs: run the API and open `/api/docs`.
 | POST | `/games/{gameId}/sessions` | Start a game session | Signed in |  |
 | POST | `/games/{gameId}/matchmaking` | Join matchmaking | Signed in |  |
 | POST | `/games/sessions/{sessionId}/invitations` | Invite a connection | Signed in |  |
+| GET | `/games/invitations` | My pending game invitations **[added]** | Signed in |  |
+| POST | `/games/invitations/{inviteId}/decline` | Decline an invitation **[added]** | Signed in |  |
+| GET | `/games/sessions` | My game sessions **[added]** | Signed in |  |
+| POST | `/games/sessions/{sessionId}/leave` | Leave or cancel a game that has not started **[added]** | Signed in |  |
 | POST | `/games/sessions/{sessionId}/join` | Join a session | Signed in |  |
 | GET | `/games/sessions/{sessionId}` | Session state | Signed in |  |
 | GET | `/games/sessions/{sessionId}/result` | Session result | Signed in |  |

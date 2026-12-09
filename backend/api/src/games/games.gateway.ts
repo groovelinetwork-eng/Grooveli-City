@@ -89,7 +89,9 @@ export class GamesGateway implements OnApplicationBootstrap, OnApplicationShutdo
       const host = req.headers.host;
       const sameOrigin = (() => { try { return !!origin && !!host && new URL(origin).host === host; } catch { return false; } })();
       if (origin && !env().corsOrigins.includes(origin) && !sameOrigin) return this.reject(socket, 403, 'Forbidden');
-      const user = await this.sessions.userForToken(parseCookies(req.headers.cookie)[SESSION_COOKIE]);
+      // A one-time ticket (from POST /realtime/tickets, for browsers behind the API proxy) or the session cookie.
+      const ticket = url.searchParams.get('ticket');
+      const user = ticket ? await this.sessions.userForTicket(ticket, 'games') : await this.sessions.userForToken(parseCookies(req.headers.cookie)[SESSION_COOKIE]);
       if (!user) return this.reject(socket, 401, 'Unauthorized');
       const sessionId = url.searchParams.get('sessionId') ?? '';
       if (!/^[\w-]{1,64}$/.test(sessionId) || !(await this.games.isPlayer(sessionId, user.id))) return this.reject(socket, 404, 'Not Found');

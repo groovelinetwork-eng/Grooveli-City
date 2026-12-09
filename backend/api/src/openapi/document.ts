@@ -42,7 +42,7 @@ The required permission is shown as **Access** and in \`x-permissions\`; the mod
 | enterprise | recruitment, hr, payroll, engagement, analytics |
 
 ## Rate limits
-Default 120 requests/minute per session (60/min per IP when signed out). Stricter limits are noted per operation.
+Default 120 requests/minute per signed-in user; signed-out requests count per visitor IP. Stricter limits are noted per operation. Behind the frontend's API proxy, the proxy sends the visitor IP in \`x-grooveli-client-ip\` with the shared secret in \`x-grooveli-proxy-secret\` (API setting PROXY_SHARED_SECRET); without it, all signed-out traffic through the proxy shares one limit.
 Over the limit returns 429 \`RATE_LIMITED\` with \`Retry-After\`.
 
 ## Rules the backend enforces
@@ -56,13 +56,13 @@ Over the limit returns 429 \`RATE_LIMITED\` with \`Retry-After\`.
 - The AI assistant never submits applications without the confirm call.
 
 ## Live games (WebSocket)
-\`wss://<host>/api/v1/realtime/games?sessionId=<id>\` — session cookie, allowed Origin, players of that session only (401/403/404 otherwise).
+\`wss://<host>/api/v1/realtime/games?sessionId=<id>&ticket=<ticket>\` — signs in with a one-time ticket from \`POST /realtime/tickets\` (\`{ "channel": "games" }\`) or the session cookie; allowed Origin; players of that session only (401/403/404 otherwise). Behind the frontend's same-origin proxy, use a ticket: get it through the proxy, then connect directly to the API host. The frontend's origin must be in the API's CORS_ORIGINS.
 - Client → server: \`{ "type": "move", "move", "expectedSeq"? }\`, \`{ "type": "resign" }\`, \`{ "type": "offer-draw" | "accept-draw" | "decline-draw" }\`, \`{ "type": "sync" }\`.
 - Server → client: \`{ "type": "state", session }\` on connect and sync; \`{ "type": "update", action, session }\` after every accepted action, to every player; \`{ "type": "connection", playerId, connected }\`; \`{ "type": "error", code, message }\` to the sender only.
 - A player who disconnects from an active game and doesn't return within 60 seconds loses (outcome \`abandoned\`). Clocks run on the server: a player out of time loses even if nobody is connected.
 
 ## Real-time presence (WebSocket)
-\`wss://<host>/api/v1/realtime/presence\` — signs in with the session cookie; the \`Origin\` must be an allowed web origin (401/403 otherwise).
+\`wss://<host>/api/v1/realtime/presence?ticket=<ticket>\` — signs in with a one-time ticket from \`POST /realtime/tickets\` (\`{ "channel": "presence" }\`) or the session cookie; the \`Origin\` must be an allowed web origin (401/403 otherwise).
 - Client → server: \`{ "type": "update", "district", "position": { "x", "z" }, "status": "exploring" | "at-event" | "in-building" | "idle" }\` — at most 2 accepted per second.
 - Server → client: \`{ "type": "snapshot", "players": PresenceProjection[] }\` on connect, \`{ "type": "presence", "player": PresenceProjection }\`, \`{ "type": "leave", "id" }\`, \`{ "type": "error", "message" }\`.
 - Who sees whom follows \`presenceVisibility\` (everyone / connections / hidden) and blocks.

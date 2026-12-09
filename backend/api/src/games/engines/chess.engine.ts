@@ -87,6 +87,8 @@ export const chessEngine: GameEngine<ChessState, ChessMove> = {
       turn: chess.turn(),
       check: chess.isCheck(),
       san: state.san,
+      /** Every legal move for the side to move (empty once the game is over), for move hints. */
+      legalMoves: chess.isGameOver() ? [] : chess.moves({ verbose: true }).map((m) => ({ from: m.from, to: m.to, ...(m.promotion ? { promotion: m.promotion } : {}) })),
       ...(last ? { lastMove: { from: last.slice(0, 2), to: last.slice(2, 4) } } : {}),
     };
   },

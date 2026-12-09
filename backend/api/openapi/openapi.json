@@ -3,7 +3,7 @@
   "info": {
     "title": "Grooveli City API",
     "version": "0.1.0",
-    "description": "REST API for Grooveli City — career, workplace and social ecosystems.\n\n## Conventions\n- **Base URL:** `/api/v1`. All paths below are relative to it.\n- **Envelope:** every response (except **Games**) is `{ success, data, message }`. Errors are\n  `{ success: false, message, error: { code, fields?, requestId? } }`.\n- **Error codes:** `VALIDATION_FAILED` (400), `UNAUTHENTICATED` (401), `FORBIDDEN` (403), `MODULE_NOT_IN_PLAN` (403), `NOT_FOUND` (404), `CONFLICT` (409), `NOT_ALLOWED_IN_STATE` (409), `PAYLOAD_TOO_LARGE` (413), `UNSUPPORTED_MEDIA_TYPE` (415), `RATE_LIMITED` (429), `INTERNAL` (500), `SERVICE_UNAVAILABLE` (503).\n- **Lists:** paginated lists return `data: { items, page, pageSize, total }` and accept `?page=` (default 1) and `?pageSize=` (default 20, max 100).\n- **Formats:** dates are `YYYY-MM-DD`, timestamps are ISO-8601 UTC, money is whole naira (NGN) per month.\n- **\"Me\" endpoints** never take a user ID; the user comes from the session.\n\n## Authentication\nSession cookie `grooveli_session` — `HttpOnly; Secure; SameSite=Lax; Path=/`, 14-day sliding expiry, rotated on sign-in and privilege change.\nBrowsers must send `credentials: 'include'`. For every non-GET request the server checks the `Origin` header against the CORS allowlist (CSRF protection).\n\n## Authorisation\nOperations under `/orgs/{orgId}` check the caller's roles in that organisation on **every call** (frontend checks are UX only).\nThe required permission is shown as **Access** and in `x-permissions`; the module the plan must include is in `x-module`\n(403 `MODULE_NOT_IN_PLAN` otherwise). Source of truth for the role matrix: `frontend/domain/src/permissions.ts`.\n\n| Plan | Modules |\n|---|---|\n| starter | recruitment, hr |\n| growth | recruitment, hr, payroll, engagement |\n| enterprise | recruitment, hr, payroll, engagement, analytics |\n\n## Rate limits\nDefault 120 requests/minute per session (60/min per IP when signed out). Stricter limits are noted per operation.\nOver the limit returns 429 `RATE_LIMITED` with `Retry-After`.\n\n## Rules the backend enforces\n- Job matching never uses personality traits, gender or photos.\n- XP is awarded once per reason where it applies; the backend decides every award.\n- No applying to a closed job or applying twice. A withdrawn application's status cannot change.\n- At least one active org-admin always remains.\n- Payroll is preview only — never a payment or a filing; `simulated` is always `true`.\n- Anonymous surveys and feedback never reveal who sent them.\n- Blocking removes the connection and blocks invitations and messages both ways.\n- The AI assistant never submits applications without the confirm call.\n\n## Live games (WebSocket)\n`wss://<host>/api/v1/realtime/games?sessionId=<id>` — session cookie, allowed Origin, players of that session only (401/403/404 otherwise).\n- Client → server: `{ \"type\": \"move\", \"move\", \"expectedSeq\"? }`, `{ \"type\": \"resign\" }`, `{ \"type\": \"offer-draw\" | \"accept-draw\" | \"decline-draw\" }`, `{ \"type\": \"sync\" }`.\n- Server → client: `{ \"type\": \"state\", session }` on connect and sync; `{ \"type\": \"update\", action, session }` after every accepted action, to every player; `{ \"type\": \"connection\", playerId, connected }`; `{ \"type\": \"error\", code, message }` to the sender only.\n- A player who disconnects from an active game and doesn't return within 60 seconds loses (outcome `abandoned`). Clocks run on the server: a player out of time loses even if nobody is connected.\n\n## Real-time presence (WebSocket)\n`wss://<host>/api/v1/realtime/presence` — signs in with the session cookie; the `Origin` must be an allowed web origin (401/403 otherwise).\n- Client → server: `{ \"type\": \"update\", \"district\", \"position\": { \"x\", \"z\" }, \"status\": \"exploring\" | \"at-event\" | \"in-building\" | \"idle\" }` — at most 2 accepted per second.\n- Server → client: `{ \"type\": \"snapshot\", \"players\": PresenceProjection[] }` on connect, `{ \"type\": \"presence\", \"player\": PresenceProjection }`, `{ \"type\": \"leave\", \"id\" }`, `{ \"type\": \"error\", \"message\" }`.\n- Who sees whom follows `presenceVisibility` (everyone / connections / hidden) and blocks.\n\nOperations marked **[added]** were not in the frontend's original list and were added for production.",
+    "description": "REST API for Grooveli City — career, workplace and social ecosystems.\n\n## Conventions\n- **Base URL:** `/api/v1`. All paths below are relative to it.\n- **Envelope:** every response (except **Games**) is `{ success, data, message }`. Errors are\n  `{ success: false, message, error: { code, fields?, requestId? } }`.\n- **Error codes:** `VALIDATION_FAILED` (400), `UNAUTHENTICATED` (401), `FORBIDDEN` (403), `MODULE_NOT_IN_PLAN` (403), `NOT_FOUND` (404), `CONFLICT` (409), `NOT_ALLOWED_IN_STATE` (409), `PAYLOAD_TOO_LARGE` (413), `UNSUPPORTED_MEDIA_TYPE` (415), `RATE_LIMITED` (429), `INTERNAL` (500), `SERVICE_UNAVAILABLE` (503).\n- **Lists:** paginated lists return `data: { items, page, pageSize, total }` and accept `?page=` (default 1) and `?pageSize=` (default 20, max 100).\n- **Formats:** dates are `YYYY-MM-DD`, timestamps are ISO-8601 UTC, money is whole naira (NGN) per month.\n- **\"Me\" endpoints** never take a user ID; the user comes from the session.\n\n## Authentication\nSession cookie `grooveli_session` — `HttpOnly; Secure; SameSite=Lax; Path=/`, 14-day sliding expiry, rotated on sign-in and privilege change.\nBrowsers must send `credentials: 'include'`. For every non-GET request the server checks the `Origin` header against the CORS allowlist (CSRF protection).\n\n## Authorisation\nOperations under `/orgs/{orgId}` check the caller's roles in that organisation on **every call** (frontend checks are UX only).\nThe required permission is shown as **Access** and in `x-permissions`; the module the plan must include is in `x-module`\n(403 `MODULE_NOT_IN_PLAN` otherwise). Source of truth for the role matrix: `frontend/domain/src/permissions.ts`.\n\n| Plan | Modules |\n|---|---|\n| starter | recruitment, hr |\n| growth | recruitment, hr, payroll, engagement |\n| enterprise | recruitment, hr, payroll, engagement, analytics |\n\n## Rate limits\nDefault 120 requests/minute per signed-in user; signed-out requests count per visitor IP. Stricter limits are noted per operation. Behind the frontend's API proxy, the proxy sends the visitor IP in `x-grooveli-client-ip` with the shared secret in `x-grooveli-proxy-secret` (API setting PROXY_SHARED_SECRET); without it, all signed-out traffic through the proxy shares one limit.\nOver the limit returns 429 `RATE_LIMITED` with `Retry-After`.\n\n## Rules the backend enforces\n- Job matching never uses personality traits, gender or photos.\n- XP is awarded once per reason where it applies; the backend decides every award.\n- No applying to a closed job or applying twice. A withdrawn application's status cannot change.\n- At least one active org-admin always remains.\n- Payroll is preview only — never a payment or a filing; `simulated` is always `true`.\n- Anonymous surveys and feedback never reveal who sent them.\n- Blocking removes the connection and blocks invitations and messages both ways.\n- The AI assistant never submits applications without the confirm call.\n\n## Live games (WebSocket)\n`wss://<host>/api/v1/realtime/games?sessionId=<id>&ticket=<ticket>` — signs in with a one-time ticket from `POST /realtime/tickets` (`{ \"channel\": \"games\" }`) or the session cookie; allowed Origin; players of that session only (401/403/404 otherwise). Behind the frontend's same-origin proxy, use a ticket: get it through the proxy, then connect directly to the API host. The frontend's origin must be in the API's CORS_ORIGINS.\n- Client → server: `{ \"type\": \"move\", \"move\", \"expectedSeq\"? }`, `{ \"type\": \"resign\" }`, `{ \"type\": \"offer-draw\" | \"accept-draw\" | \"decline-draw\" }`, `{ \"type\": \"sync\" }`.\n- Server → client: `{ \"type\": \"state\", session }` on connect and sync; `{ \"type\": \"update\", action, session }` after every accepted action, to every player; `{ \"type\": \"connection\", playerId, connected }`; `{ \"type\": \"error\", code, message }` to the sender only.\n- A player who disconnects from an active game and doesn't return within 60 seconds loses (outcome `abandoned`). Clocks run on the server: a player out of time loses even if nobody is connected.\n\n## Real-time presence (WebSocket)\n`wss://<host>/api/v1/realtime/presence?ticket=<ticket>` — signs in with a one-time ticket from `POST /realtime/tickets` (`{ \"channel\": \"presence\" }`) or the session cookie; the `Origin` must be an allowed web origin (401/403 otherwise).\n- Client → server: `{ \"type\": \"update\", \"district\", \"position\": { \"x\", \"z\" }, \"status\": \"exploring\" | \"at-event\" | \"in-building\" | \"idle\" }` — at most 2 accepted per second.\n- Server → client: `{ \"type\": \"snapshot\", \"players\": PresenceProjection[] }` on connect, `{ \"type\": \"presence\", \"player\": PresenceProjection }`, `{ \"type\": \"leave\", \"id\" }`, `{ \"type\": \"error\", \"message\" }`.\n- Who sees whom follows `presenceVisibility` (everyone / connections / hidden) and blocks.\n\nOperations marked **[added]** were not in the frontend's original list and were added for production.",
     "contact": {
       "name": "Grooveli engineering"
     }
@@ -212,6 +212,109 @@
           }
         },
         "x-access": "public",
+        "x-added": true
+      }
+    },
+    "/realtime/tickets": {
+      "post": {
+        "operationId": "createRealtimeTicket",
+        "summary": "One-time ticket for a live channel [added]",
+        "description": "**Access:** Signed in\n\n**Rate limit:** 60/min per user\n\n\n\nFor browsers behind the frontend’s same-origin API proxy, which cannot carry WebSockets or send the session cookie to the API host. Get a ticket through the proxy, then connect straight to the API host with ?ticket=<ticket> on the WebSocket URL. Single use, valid for 60 seconds, ends with the login.",
+        "tags": [
+          "Auth"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "description": "Unique request ID (also accepted on the request for tracing)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccess"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "ticket": {
+                              "type": "string"
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "example": "2026-11-23T09:30:00.000Z"
+                            }
+                          },
+                          "required": [
+                            "ticket",
+                            "expiresAt"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "channel": {
+                    "type": "string",
+                    "enum": [
+                      "games",
+                      "presence"
+                    ]
+                  }
+                },
+                "required": [
+                  "channel"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-access": "user",
+        "x-rate-limit": "60/min per user",
         "x-added": true
       }
     },
@@ -19884,7 +19987,7 @@
       "post": {
         "operationId": "inviteToGame",
         "summary": "Invite a connection",
-        "description": "**Access:** Signed in",
+        "description": "**Access:** Signed in\n\n\n\nThe invitee gets a notification whose href is /city?gameSession=<sessionId>&invite=<inviteId>.",
         "tags": [
           "Games"
         ],
@@ -19975,6 +20078,357 @@
           }
         },
         "x-access": "user"
+      }
+    },
+    "/games/invitations": {
+      "get": {
+        "operationId": "listGameInvitations",
+        "summary": "My pending game invitations [added]",
+        "description": "**Access:** Signed in\n\n\n\nInvitations to games still waiting for players that you have not joined, newest first (up to 100). Join with POST /games/sessions/{sessionId}/join.",
+        "tags": [
+          "Games"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK (not enveloped)",
+            "headers": {
+              "X-Request-Id": {
+                "description": "Unique request ID (also accepted on the request for tracing)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "invitations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "inviteId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "description": "Opaque identifier"
+                          },
+                          "sessionId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "description": "Opaque identifier"
+                          },
+                          "gameId": {
+                            "$ref": "#/components/schemas/GameId"
+                          },
+                          "from": {
+                            "type": "object",
+                            "properties": {
+                              "playerId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "description": "Opaque identifier"
+                              },
+                              "displayName": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "playerId",
+                              "displayName"
+                            ]
+                          },
+                          "players": {
+                            "type": "integer"
+                          },
+                          "maxPlayers": {
+                            "type": "integer"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "example": "2026-11-23T09:30:00.000Z"
+                          }
+                        },
+                        "required": [
+                          "inviteId",
+                          "sessionId",
+                          "gameId",
+                          "from",
+                          "players",
+                          "maxPlayers",
+                          "createdAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "invitations"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "x-access": "user",
+        "x-added": true
+      }
+    },
+    "/games/invitations/{inviteId}/decline": {
+      "post": {
+        "operationId": "declineGameInvitation",
+        "summary": "Decline an invitation [added]",
+        "description": "**Access:** Signed in\n\n\n\nRemoves the invitation. 404 if it is not yours.",
+        "tags": [
+          "Games"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "inviteId",
+            "in": "path",
+            "required": true,
+            "description": "inviteId",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK (not enveloped)",
+            "headers": {
+              "X-Request-Id": {
+                "description": "Unique request ID (also accepted on the request for tracing)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "inviteId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "description": "Opaque identifier"
+                    },
+                    "declined": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "inviteId",
+                    "declined"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "x-access": "user",
+        "x-added": true
+      }
+    },
+    "/games/sessions": {
+      "get": {
+        "operationId": "listMyGameSessions",
+        "summary": "My game sessions [added]",
+        "description": "**Access:** Signed in\n\n\n\nSessions you are a player in, most recently updated first (up to 50). Use it to resume games after a reload.",
+        "tags": [
+          "Games"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Comma-separated: waiting, active, finished, cancelled. Default: waiting,active"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK (not enveloped)",
+            "headers": {
+              "X-Request-Id": {
+                "description": "Unique request ID (also accepted on the request for tracing)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sessions": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/GameSession"
+                      }
+                    }
+                  },
+                  "required": [
+                    "sessions"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "x-access": "user",
+        "x-added": true
+      }
+    },
+    "/games/sessions/{sessionId}/leave": {
+      "post": {
+        "operationId": "leaveGameSession",
+        "summary": "Leave or cancel a game that has not started [added]",
+        "description": "**Access:** Signed in\n\n**409 NOT_ALLOWED_IN_STATE:** Game already started (resign instead) or over\n\n\n\nWaiting sessions only. The host of an invite-friend game, or the last player in a lobby, cancels it: status becomes \"cancelled\", its invitations are removed and the other players are notified. Anyone else just leaves.",
+        "tags": [
+          "Games"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "description": "Game session ID",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK (not enveloped)",
+            "headers": {
+              "X-Request-Id": {
+                "description": "Unique request ID (also accepted on the request for tracing)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sessionId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "description": "Opaque identifier"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "left",
+                        "cancelled"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "sessionId",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "x-access": "user",
+        "x-added": true
       }
     },
     "/games/sessions/{sessionId}/join": {

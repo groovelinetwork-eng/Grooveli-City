@@ -168,7 +168,12 @@ export class GamesService {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw new ApiError(HttpStatus.CONFLICT, 'CONFLICT', 'Already invited');
       throw err;
     }
-    await this.notifications.notify(connectionId, { kind: 'social', title: 'Game invitation', body: `${user.displayName} invited you to play ${s.gameId}.`, href: '/city' });
+    await this.notifications.notify(connectionId, {
+      kind: 'social',
+      title: 'Game invitation',
+      body: `${user.displayName} invited you to play ${s.gameId}.`,
+      href: `/city?gameSession=${encodeURIComponent(s.id)}&invite=${encodeURIComponent(invite.id)}`,
+    });
     return { inviteId: invite.id };
   }
 
@@ -185,6 +190,72 @@ export class GamesService {
       return this.fillIfFull(tx, sessionId);
     });
     return this.toApi(session, user.id);
+  }
+
+  /** Invitations to games that are still waiting for players and that you haven't joined. */
+  async invitations(user: User) {
+    const rows = await this.prisma.gameInvite.findMany({
+      where: { toUserId: user.id, session: { status: 'waiting', players: { none: { userId: user.id } } } },
+      include: { session: { include: { players: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    const names = new Map((await this.prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.fromUserId))] } }, select: { id: true, displayName: true } })).map((u) => [u.id, u.displayName]));
+    return {
+      invitations: rows.map((r) => ({
+        inviteId: r.id,
+        sessionId: r.sessionId,
+        gameId: r.session.gameId,
+        from: { playerId: r.fromUserId, displayName: names.get(r.fromUserId) ?? 'Player' },
+        players: r.session.players.length,
+        maxPlayers: r.session.maxPlayers,
+        createdAt: r.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  async declineInvitation(user: User, inviteId: string) {
+    const deleted = await this.prisma.gameInvite.deleteMany({ where: { id: inviteId, toUserId: user.id } });
+    if (!deleted.count) throw new ApiError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Invitation not found');
+    return { inviteId, declined: true };
+  }
+
+  /** Your game sessions, newest activity first. Default: waiting and active. */
+  async mySessions(user: User, statuses: string[]) {
+    const rows = await this.prisma.gameSession.findMany({
+      where: { status: { in: statuses }, players: { some: { userId: user.id } } },
+      include: { players: { orderBy: { joinedAt: 'asc' } } },
+      orderBy: { updatedAt: 'desc' },
+      take: 50,
+    });
+    return { sessions: await Promise.all(rows.map((s) => this.toApi(s, user.id))) };
+  }
+
+  /**
+   * Leave a game that hasn't started. The host of an invite-friend game, or the last
+   * player in a lobby, cancels it; anyone else just leaves. Started games: resign instead.
+   */
+  async leave(user: User, sessionId: string) {
+    const out = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "GameSession" WHERE id = ${sessionId} FOR UPDATE`;
+      const s = await tx.gameSession.findUnique({ where: { id: sessionId }, include: { players: true } });
+      if (!s || !s.players.some((p) => p.userId === user.id)) throw new ApiError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Game session not found');
+      if (s.status === 'active') throw new ApiError(HttpStatus.CONFLICT, 'NOT_ALLOWED_IN_STATE', 'This game has started: resign instead');
+      if (s.status !== 'waiting') throw new ApiError(HttpStatus.CONFLICT, 'NOT_ALLOWED_IN_STATE', 'This game is already over');
+      const others = s.players.filter((p) => p.userId !== user.id).map((p) => p.userId);
+      if ((s.mode === 'invite-friend' && s.createdById === user.id) || others.length === 0) {
+        await tx.gameSession.update({ where: { id: s.id }, data: { status: 'cancelled', finishedAt: new Date() } });
+        await tx.gameInvite.deleteMany({ where: { sessionId: s.id } });
+        for (const id of others) {
+          await this.notifications.notify(id, { kind: 'social', title: 'Game cancelled', body: `${user.displayName} cancelled the ${s.gameId} game.`, href: '/city' }, tx);
+        }
+        return { sessionId: s.id, status: 'cancelled' as const };
+      }
+      await tx.gameSessionPlayer.delete({ where: { sessionId_userId: { sessionId: s.id, userId: user.id } } });
+      return { sessionId: s.id, status: 'left' as const };
+    });
+    await this.audit.record({ action: out.status === 'cancelled' ? 'game.cancelled' : 'game.left', targetType: 'game_session', targetId: sessionId, actorId: user.id });
+    return out;
   }
 
   async get(user: User, sessionId: string) {
