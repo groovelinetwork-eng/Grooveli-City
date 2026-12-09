@@ -31,6 +31,8 @@ const schema = z.object({
   SMTP_SECURE: bool(false),
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
+  /** Resend HTTP API key. When set, MailService sends via Resend instead of SMTP. */
+  RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default('Grooveli City <no-reply@grooveli.local>'),
 
   /** Secret for one-way markers (e.g. "has answered this anonymous survey"). Long random value in production. */

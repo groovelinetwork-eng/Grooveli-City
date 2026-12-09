@@ -14,3 +14,4 @@ process.env.SWAGGER_ENABLED = 'false';
 process.env.CONTENT_BLOCKLIST = 'forbiddenword';
 process.env.MARKETS_PROVIDER = 'open-er-api';
 delete process.env.ANTHROPIC_API_KEY;
+delete process.env.RESEND_API_KEY;
