@@ -643,7 +643,7 @@ export const TAGS: { name: string; description: string }[] = [
   { name: 'Messages', description: 'Direct messages between users. Respects allowMessages and blocks.' },
   { name: 'Moderation', description: 'Platform staff only: the reports queue.' },
   { name: 'City', description: 'Public data for the 3D city. Never returns private data.' },
-  { name: 'Games', description: 'Not live yet — every game reports "coming-soon". Responses are NOT wrapped in the envelope.' },
+  { name: 'Games', description: 'Playable: chess, checkers (international draughts), ludo and puzzle. Pool is not built yet. Each game stays "coming-soon" until a platform admin sets it to "available" (PUT /platform/games/{gameId}). Responses are NOT wrapped in the envelope.' },
 ];
 
 /** Shared descriptions for path parameters. */
