@@ -11,7 +11,9 @@ import { CityService } from '../city/city.service';
 import { MarketsService } from '../city/markets.service';
 import { PresenceService } from '../city/presence.service';
 import { GamesAdminController, GamesController } from '../games/games.controller';
+import { GamesGateway } from '../games/games.gateway';
 import { GamesService } from '../games/games.service';
+import { PlayService } from '../games/play.service';
 import { ok } from '../common/responses';
 import { ZodPipe, zId } from '../common/zod';
 import { MessagesService } from './messages.service';
@@ -57,7 +59,7 @@ export class CityController {
   imports: [CareerModule, AuthModule],
   controllers: [SocialController, MessagesController, ModerationController, CityController, GamesController, GamesAdminController, AssistantController],
   providers: [
-    SocialService, MessagesService, ModerationService, CityService, MarketsService, PresenceService, GamesService, AssistantService,
+    SocialService, MessagesService, ModerationService, CityService, MarketsService, PresenceService, GamesService, PlayService, GamesGateway, AssistantService,
     { provide: ASSISTANT_LLM, useFactory: createLlm },
   ],
 })

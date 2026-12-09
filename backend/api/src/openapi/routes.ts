@@ -579,12 +579,40 @@ const city = section('City', { access: 'public' }, [
 const gameMode = enumOf(['invite-friend', 'matchmaking', 'solo-challenge', 'practice']);
 const gamesS = section('Games', { access: 'user' }, [
   ['get', '/games', 'listGames', 'Game availability', { access: 'public', raw: true, returns: ref('GameList'), cache: 'public, max-age=60' }],
-  ['post', '/games/{gameId}/sessions', 'createGameSession', 'Start a game session', { raw: true, body: obj({ mode: gameMode }, { strict: true }), returns: ref('GameSession'), status: 201, state: 'Game not available' }],
+  ['post', '/games/{gameId}/sessions', 'createGameSession', 'Start a game session', {
+    raw: true, status: 201, returns: ref('GameSession'), state: 'Game not available',
+    body: obj({ mode: gameMode, timeControl: obj({ initialSeconds: int({ minimum: 60, maximum: 3600 }), incrementSeconds: int({ minimum: 0, maximum: 60 }) }, { strict: true }) }, { strict: true, optional: ['timeControl'] }),
+    description: 'practice: you play every side, no clock. solo-challenge needs a computer opponent (none yet for 2+ player games: 400; the puzzle is single-player, so solo-challenge and practice both work). timeControl [added] applies to invite-friend games; matchmaking uses the default (chess and checkers: 10 minutes, no increment; ludo: 5 minutes plus 5 s per action; puzzle: no clock).',
+  }],
   ['post', '/games/{gameId}/matchmaking', 'joinMatchmaking', 'Join matchmaking', { raw: true, returns: ref('GameSession'), state: 'Game not available' }],
   ['post', '/games/sessions/{sessionId}/invitations', 'inviteToGame', 'Invite a connection', { raw: true, body: obj({ connectionId: id() }, { strict: true }), returns: obj({ inviteId: id() }), status: 201 }],
   ['post', '/games/sessions/{sessionId}/join', 'joinGameSession', 'Join a session', { raw: true, returns: ref('GameSession'), state: 'Session full or finished' }],
   ['get', '/games/sessions/{sessionId}', 'getGameSession', 'Session state', { raw: true, returns: ref('GameSession') }],
   ['get', '/games/sessions/{sessionId}/result', 'getGameResult', 'Session result', { raw: true, returns: ref('GameResult'), state: 'Session not finished' }],
+  ['post', '/games/sessions/{sessionId}/moves', 'makeGameMove', 'Make a move', {
+    raw: true, added: true, returns: ref('GameSession'), rateLimit: '120/min per user',
+    body: obj({ move: { description: 'Game-specific. Chess: { from: "e2", to: "e4", promotion?: "q" | "r" | "b" | "n" }. Checkers (international draughts, squares 1–50): { from: 32, to: 28, takes?: [squares] }; takes is only needed when two capture routes share the same start and end squares. Ludo: { action: "roll" }, then { action: "move", token: 0–3 } (the server rolls). Puzzle: { action: "steps", steps: "UDLR…" } (1–500), { action: "undo", count?: 1–500 } or { action: "restart" }' }, expectedSeq: int({ minimum: 0, description: 'The seq you last saw; a mismatch returns 409 CONFLICT instead of applying a move to a position you have not seen' }) }, { strict: true, optional: ['expectedSeq'] }),
+    conflict: 'expectedSeq is out of date', state: "Not your turn, game over, or your time ran out (the game then ends on time)",
+    description: 'The server checks it is your turn and the move is legal (400 VALIDATION_FAILED when it is not), updates the clocks, and ends the game on checkmate, stalemate, repetition, insufficient material or the fifty-move rule. Every player connected to the live channel receives the update.',
+  }],
+  ['get', '/games/sessions/{sessionId}/moves', 'listGameMoves', 'Every action so far, in order', {
+    raw: true, added: true,
+    returns: obj({ sessionId: id(), moves: arr(obj({ seq: int(), kind: enumOf(['move', 'resign', 'offer-draw', 'accept-draw', 'decline-draw', 'timeout', 'abandon']), playerId: id(), data: { nullable: true, description: 'Chess move: { seat, from, to, promotion?, san, lan }. Checkers move: { seat, from, to, takes, notation }. Ludo: { seat, action: "roll", roll, passed?: "no-move" | "three-sixes" } or { seat, action: "move", roll, token, from, to, captured?, home? }. Puzzle: { seat, action, level, steps?, solved?, count? }' }, at: dateTime() })) }),
+  }],
+  ['post', '/games/sessions/{sessionId}/start', 'startGame', 'Start a waiting game before every seat is filled', {
+    raw: true, added: true, returns: ref('GameSession'),
+    state: 'Already started, too few players, or a game that only starts when full',
+    description: 'Ludo only (2–4 players; at least 2 to start). Matchmaking: any player in the lobby. Invite-friend: only the host (others get 403).',
+  }],
+  ['post', '/games/sessions/{sessionId}/resign', 'resignGame', 'Resign', {
+    raw: true, added: true, returns: ref('GameSession'), state: 'Game not active, or you are already out',
+    description: 'Two-player games end at once. In Ludo with 3+ players the resigning player is out and the others play on.',
+  }],
+  ['post', '/games/sessions/{sessionId}/draw', 'answerDraw', 'Offer, accept or decline a draw', {
+    raw: true, added: true, returns: ref('GameSession'), body: obj({ action: enumOf(['offer', 'accept', 'decline']) }, { strict: true }),
+    conflict: 'You already offered', state: 'No offer to answer, your own offer, or draws not allowed (practice)',
+    description: 'A move by either player withdraws a pending offer.',
+  }],
   ['put', '/platform/games/{gameId}', 'setGameAvailability', 'Set a game’s availability', {
     access: 'platform', added: true, returns: obj({ id: ref('GameId'), availability: enumOf(['coming-soon', 'available', 'maintenance']), message: str() }, { optional: ['message'] }),
     body: obj({ availability: enumOf(['coming-soon', 'available', 'maintenance']), message: text(200) }, { strict: true, optional: ['message'] }),

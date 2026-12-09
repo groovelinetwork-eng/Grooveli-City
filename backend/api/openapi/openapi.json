@@ -3,7 +3,7 @@
   "info": {
     "title": "Grooveli City API",
     "version": "0.1.0",
-    "description": "REST API for Grooveli City — career, workplace and social ecosystems.\n\n## Conventions\n- **Base URL:** `/api/v1`. All paths below are relative to it.\n- **Envelope:** every response (except **Games**) is `{ success, data, message }`. Errors are\n  `{ success: false, message, error: { code, fields?, requestId? } }`.\n- **Error codes:** `VALIDATION_FAILED` (400), `UNAUTHENTICATED` (401), `FORBIDDEN` (403), `MODULE_NOT_IN_PLAN` (403), `NOT_FOUND` (404), `CONFLICT` (409), `NOT_ALLOWED_IN_STATE` (409), `PAYLOAD_TOO_LARGE` (413), `UNSUPPORTED_MEDIA_TYPE` (415), `RATE_LIMITED` (429), `INTERNAL` (500), `SERVICE_UNAVAILABLE` (503).\n- **Lists:** paginated lists return `data: { items, page, pageSize, total }` and accept `?page=` (default 1) and `?pageSize=` (default 20, max 100).\n- **Formats:** dates are `YYYY-MM-DD`, timestamps are ISO-8601 UTC, money is whole naira (NGN) per month.\n- **\"Me\" endpoints** never take a user ID; the user comes from the session.\n\n## Authentication\nSession cookie `grooveli_session` — `HttpOnly; Secure; SameSite=Lax; Path=/`, 14-day sliding expiry, rotated on sign-in and privilege change.\nBrowsers must send `credentials: 'include'`. For every non-GET request the server checks the `Origin` header against the CORS allowlist (CSRF protection).\n\n## Authorisation\nOperations under `/orgs/{orgId}` check the caller's roles in that organisation on **every call** (frontend checks are UX only).\nThe required permission is shown as **Access** and in `x-permissions`; the module the plan must include is in `x-module`\n(403 `MODULE_NOT_IN_PLAN` otherwise). Source of truth for the role matrix: `frontend/domain/src/permissions.ts`.\n\n| Plan | Modules |\n|---|---|\n| starter | recruitment, hr |\n| growth | recruitment, hr, payroll, engagement |\n| enterprise | recruitment, hr, payroll, engagement, analytics |\n\n## Rate limits\nDefault 120 requests/minute per session (60/min per IP when signed out). Stricter limits are noted per operation.\nOver the limit returns 429 `RATE_LIMITED` with `Retry-After`.\n\n## Rules the backend enforces\n- Job matching never uses personality traits, gender or photos.\n- XP is awarded once per reason where it applies; the backend decides every award.\n- No applying to a closed job or applying twice. A withdrawn application's status cannot change.\n- At least one active org-admin always remains.\n- Payroll is preview only — never a payment or a filing; `simulated` is always `true`.\n- Anonymous surveys and feedback never reveal who sent them.\n- Blocking removes the connection and blocks invitations and messages both ways.\n- The AI assistant never submits applications without the confirm call.\n\n## Real-time presence (WebSocket)\n`wss://<host>/api/v1/realtime/presence` — signs in with the session cookie; the `Origin` must be an allowed web origin (401/403 otherwise).\n- Client → server: `{ \"type\": \"update\", \"district\", \"position\": { \"x\", \"z\" }, \"status\": \"exploring\" | \"at-event\" | \"in-building\" | \"idle\" }` — at most 2 accepted per second.\n- Server → client: `{ \"type\": \"snapshot\", \"players\": PresenceProjection[] }` on connect, `{ \"type\": \"presence\", \"player\": PresenceProjection }`, `{ \"type\": \"leave\", \"id\" }`, `{ \"type\": \"error\", \"message\" }`.\n- Who sees whom follows `presenceVisibility` (everyone / connections / hidden) and blocks.\n\nOperations marked **[added]** were not in the frontend's original list and were added for production.",
+    "description": "REST API for Grooveli City — career, workplace and social ecosystems.\n\n## Conventions\n- **Base URL:** `/api/v1`. All paths below are relative to it.\n- **Envelope:** every response (except **Games**) is `{ success, data, message }`. Errors are\n  `{ success: false, message, error: { code, fields?, requestId? } }`.\n- **Error codes:** `VALIDATION_FAILED` (400), `UNAUTHENTICATED` (401), `FORBIDDEN` (403), `MODULE_NOT_IN_PLAN` (403), `NOT_FOUND` (404), `CONFLICT` (409), `NOT_ALLOWED_IN_STATE` (409), `PAYLOAD_TOO_LARGE` (413), `UNSUPPORTED_MEDIA_TYPE` (415), `RATE_LIMITED` (429), `INTERNAL` (500), `SERVICE_UNAVAILABLE` (503).\n- **Lists:** paginated lists return `data: { items, page, pageSize, total }` and accept `?page=` (default 1) and `?pageSize=` (default 20, max 100).\n- **Formats:** dates are `YYYY-MM-DD`, timestamps are ISO-8601 UTC, money is whole naira (NGN) per month.\n- **\"Me\" endpoints** never take a user ID; the user comes from the session.\n\n## Authentication\nSession cookie `grooveli_session` — `HttpOnly; Secure; SameSite=Lax; Path=/`, 14-day sliding expiry, rotated on sign-in and privilege change.\nBrowsers must send `credentials: 'include'`. For every non-GET request the server checks the `Origin` header against the CORS allowlist (CSRF protection).\n\n## Authorisation\nOperations under `/orgs/{orgId}` check the caller's roles in that organisation on **every call** (frontend checks are UX only).\nThe required permission is shown as **Access** and in `x-permissions`; the module the plan must include is in `x-module`\n(403 `MODULE_NOT_IN_PLAN` otherwise). Source of truth for the role matrix: `frontend/domain/src/permissions.ts`.\n\n| Plan | Modules |\n|---|---|\n| starter | recruitment, hr |\n| growth | recruitment, hr, payroll, engagement |\n| enterprise | recruitment, hr, payroll, engagement, analytics |\n\n## Rate limits\nDefault 120 requests/minute per session (60/min per IP when signed out). Stricter limits are noted per operation.\nOver the limit returns 429 `RATE_LIMITED` with `Retry-After`.\n\n## Rules the backend enforces\n- Job matching never uses personality traits, gender or photos.\n- XP is awarded once per reason where it applies; the backend decides every award.\n- No applying to a closed job or applying twice. A withdrawn application's status cannot change.\n- At least one active org-admin always remains.\n- Payroll is preview only — never a payment or a filing; `simulated` is always `true`.\n- Anonymous surveys and feedback never reveal who sent them.\n- Blocking removes the connection and blocks invitations and messages both ways.\n- The AI assistant never submits applications without the confirm call.\n\n## Live games (WebSocket)\n`wss://<host>/api/v1/realtime/games?sessionId=<id>` — session cookie, allowed Origin, players of that session only (401/403/404 otherwise).\n- Client → server: `{ \"type\": \"move\", \"move\", \"expectedSeq\"? }`, `{ \"type\": \"resign\" }`, `{ \"type\": \"offer-draw\" | \"accept-draw\" | \"decline-draw\" }`, `{ \"type\": \"sync\" }`.\n- Server → client: `{ \"type\": \"state\", session }` on connect and sync; `{ \"type\": \"update\", action, session }` after every accepted action, to every player; `{ \"type\": \"connection\", playerId, connected }`; `{ \"type\": \"error\", code, message }` to the sender only.\n- A player who disconnects from an active game and doesn't return within 60 seconds loses (outcome `abandoned`). Clocks run on the server: a player out of time loses even if nobody is connected.\n\n## Real-time presence (WebSocket)\n`wss://<host>/api/v1/realtime/presence` — signs in with the session cookie; the `Origin` must be an allowed web origin (401/403 otherwise).\n- Client → server: `{ \"type\": \"update\", \"district\", \"position\": { \"x\", \"z\" }, \"status\": \"exploring\" | \"at-event\" | \"in-building\" | \"idle\" }` — at most 2 accepted per second.\n- Server → client: `{ \"type\": \"snapshot\", \"players\": PresenceProjection[] }` on connect, `{ \"type\": \"presence\", \"player\": PresenceProjection }`, `{ \"type\": \"leave\", \"id\" }`, `{ \"type\": \"error\", \"message\" }`.\n- Who sees whom follows `presenceVisibility` (everyone / connections / hidden) and blocks.\n\nOperations marked **[added]** were not in the frontend's original list and were added for production.",
     "contact": {
       "name": "Grooveli engineering"
     }
@@ -19709,7 +19709,7 @@
       "post": {
         "operationId": "createGameSession",
         "summary": "Start a game session",
-        "description": "**Access:** Signed in\n\n**409 NOT_ALLOWED_IN_STATE:** Game not available",
+        "description": "**Access:** Signed in\n\n**409 NOT_ALLOWED_IN_STATE:** Game not available\n\n\n\npractice: you play every side, no clock. solo-challenge needs a computer opponent (none yet for 2+ player games: 400; the puzzle is single-player, so solo-challenge and practice both work). timeControl [added] applies to invite-friend games; matchmaking uses the default (chess and checkers: 10 minutes, no increment; ludo: 5 minutes plus 5 s per action; puzzle: no clock).",
         "tags": [
           "Games"
         ],
@@ -19782,6 +19782,26 @@
                       "solo-challenge",
                       "practice"
                     ]
+                  },
+                  "timeControl": {
+                    "type": "object",
+                    "properties": {
+                      "initialSeconds": {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 3600
+                      },
+                      "incrementSeconds": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 60
+                      }
+                    },
+                    "required": [
+                      "initialSeconds",
+                      "incrementSeconds"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -20153,6 +20173,447 @@
           }
         },
         "x-access": "user"
+      }
+    },
+    "/games/sessions/{sessionId}/moves": {
+      "post": {
+        "operationId": "makeGameMove",
+        "summary": "Make a move [added]",
+        "description": "**Access:** Signed in\n\n**Rate limit:** 120/min per user\n\n**409 CONFLICT:** expectedSeq is out of date\n\n**409 NOT_ALLOWED_IN_STATE:** Not your turn, game over, or your time ran out (the game then ends on time)\n\n\n\nThe server checks it is your turn and the move is legal (400 VALIDATION_FAILED when it is not), updates the clocks, and ends the game on checkmate, stalemate, repetition, insufficient material or the fifty-move rule. Every player connected to the live channel receives the update.",
+        "tags": [
+          "Games"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "description": "Game session ID",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK (not enveloped)",
+            "headers": {
+              "X-Request-Id": {
+                "description": "Unique request ID (also accepted on the request for tracing)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "move": {
+                    "description": "Game-specific. Chess: { from: \"e2\", to: \"e4\", promotion?: \"q\" | \"r\" | \"b\" | \"n\" }. Checkers (international draughts, squares 1–50): { from: 32, to: 28, takes?: [squares] }; takes is only needed when two capture routes share the same start and end squares. Ludo: { action: \"roll\" }, then { action: \"move\", token: 0–3 } (the server rolls). Puzzle: { action: \"steps\", steps: \"UDLR…\" } (1–500), { action: \"undo\", count?: 1–500 } or { action: \"restart\" }"
+                  },
+                  "expectedSeq": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The seq you last saw; a mismatch returns 409 CONFLICT instead of applying a move to a position you have not seen"
+                  }
+                },
+                "required": [
+                  "move"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-access": "user",
+        "x-rate-limit": "120/min per user",
+        "x-added": true
+      },
+      "get": {
+        "operationId": "listGameMoves",
+        "summary": "Every action so far, in order [added]",
+        "description": "**Access:** Signed in",
+        "tags": [
+          "Games"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "description": "Game session ID",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK (not enveloped)",
+            "headers": {
+              "X-Request-Id": {
+                "description": "Unique request ID (also accepted on the request for tracing)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sessionId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "description": "Opaque identifier"
+                    },
+                    "moves": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "seq": {
+                            "type": "integer"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "move",
+                              "resign",
+                              "offer-draw",
+                              "accept-draw",
+                              "decline-draw",
+                              "timeout",
+                              "abandon"
+                            ]
+                          },
+                          "playerId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "description": "Opaque identifier"
+                          },
+                          "data": {
+                            "nullable": true,
+                            "description": "Chess move: { seat, from, to, promotion?, san, lan }. Checkers move: { seat, from, to, takes, notation }. Ludo: { seat, action: \"roll\", roll, passed?: \"no-move\" | \"three-sixes\" } or { seat, action: \"move\", roll, token, from, to, captured?, home? }. Puzzle: { seat, action, level, steps?, solved?, count? }"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "example": "2026-11-23T09:30:00.000Z"
+                          }
+                        },
+                        "required": [
+                          "seq",
+                          "kind",
+                          "playerId",
+                          "data",
+                          "at"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "sessionId",
+                    "moves"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "x-access": "user",
+        "x-added": true
+      }
+    },
+    "/games/sessions/{sessionId}/start": {
+      "post": {
+        "operationId": "startGame",
+        "summary": "Start a waiting game before every seat is filled [added]",
+        "description": "**Access:** Signed in\n\n**409 NOT_ALLOWED_IN_STATE:** Already started, too few players, or a game that only starts when full\n\n\n\nLudo only (2–4 players; at least 2 to start). Matchmaking: any player in the lobby. Invite-friend: only the host (others get 403).",
+        "tags": [
+          "Games"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "description": "Game session ID",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK (not enveloped)",
+            "headers": {
+              "X-Request-Id": {
+                "description": "Unique request ID (also accepted on the request for tracing)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "x-access": "user",
+        "x-added": true
+      }
+    },
+    "/games/sessions/{sessionId}/resign": {
+      "post": {
+        "operationId": "resignGame",
+        "summary": "Resign [added]",
+        "description": "**Access:** Signed in\n\n**409 NOT_ALLOWED_IN_STATE:** Game not active, or you are already out\n\n\n\nTwo-player games end at once. In Ludo with 3+ players the resigning player is out and the others play on.",
+        "tags": [
+          "Games"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "description": "Game session ID",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK (not enveloped)",
+            "headers": {
+              "X-Request-Id": {
+                "description": "Unique request ID (also accepted on the request for tracing)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "x-access": "user",
+        "x-added": true
+      }
+    },
+    "/games/sessions/{sessionId}/draw": {
+      "post": {
+        "operationId": "answerDraw",
+        "summary": "Offer, accept or decline a draw [added]",
+        "description": "**Access:** Signed in\n\n**409 CONFLICT:** You already offered\n\n**409 NOT_ALLOWED_IN_STATE:** No offer to answer, your own offer, or draws not allowed (practice)\n\n\n\nA move by either player withdraws a pending offer.",
+        "tags": [
+          "Games"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "description": "Game session ID",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK (not enveloped)",
+            "headers": {
+              "X-Request-Id": {
+                "description": "Unique request ID (also accepted on the request for tracing)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "offer",
+                      "accept",
+                      "decline"
+                    ]
+                  }
+                },
+                "required": [
+                  "action"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-access": "user",
+        "x-added": true
       }
     },
     "/platform/games/{gameId}": {
@@ -27033,7 +27494,9 @@
             }
           },
           "state": {
-            "description": "Opaque game state; the city never reads it"
+            "type": "object",
+            "description": "For games with an engine (chess, checkers, ludo and puzzle; not pool yet). Chess fields: fen, turn (\"w\"|\"b\"), check, san (moves so far), lastMove { from, to }. Checkers fields: fen (draughts FEN), turn (\"w\"|\"b\"), notation (e.g. \"32-28\", \"28x19\"), legalMoves [{ from, to, takes }] for the player to move, lastMove { from, to, takes }. Ludo fields: colours (in turn order), turn, dice (roll waiting to be used, or null), tokens (colour → 4 positions: -1 yard, 0–50 round the loop from that colour’s start, 51–55 home column, 56 home), squares (colour → loop square 0–51 or null), movableTokens, sixesInARow, outColours, last, board { loop, homeColumn, home, startSquares, safeSquares }; out (seat → loss|abandoned) once someone is knocked out. Puzzle fields: level, levelCount, levelName, board (rows: # wall, . spot, $ crate, * crate on spot, @ mover, + mover on spot), mover { x, y }, steps, pushes, solved [{ level, steps, pushes }]. All games: seats (seat → playerId), toMove (seats to act), yourSeats, clocksMs (seat → ms left, live; null in practice), incrementMs, drawOfferBy (playerId or null), seq (last action number), result { outcomes: playerId → win|loss|draw|abandoned, reason } once finished.",
+            "additionalProperties": true
           }
         },
         "required": [

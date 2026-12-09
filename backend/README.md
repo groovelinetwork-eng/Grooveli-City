@@ -185,7 +185,7 @@ Candidate profiles gained two optional social fields **[added]**: `homeDistrict`
 | Games | `GET /games`, sessions, matchmaking, invitations, join, session, result, `PUT /platform/games/{id}` **[added]** | All games start "coming soon"; platform admins switch them on. Invite-friend sessions only for connections; matchmaking pairs players safely (row locks) and never with someone in a block; single-player games start at once. No betting or money |
 
 **Not built yet / needs decisions:**
-- **Game engines** (the actual chess/ludo/pool gameplay): sessions can start but nothing finishes them yet, so `/result` returns 409 until an engine exists.
+- **Pool engine:** pool sessions can start but nothing finishes them yet, so `/result` returns 409. Chess, draughts, Ludo and the puzzle are playable (see below).
 - **AI assistant:** needs a real `ANTHROPIC_API_KEY` and your data-processing agreement; tests use a scripted stand-in, not live Claude.
 - **Markets:** stock indices (e.g. NGX ASI) need a licensed data provider.
 - **Scaling past one API instance:** move rate limits and presence to Redis.
@@ -193,6 +193,21 @@ Candidate profiles gained two optional social fields **[added]**: `homeDistrict`
 - Payroll statutory rules (PAYE, pension, NHF) and real payments are an open product decision.
 - `GET /me/export` (export format decision) and virus scanning of uploads (needs ClamAV or similar).
 - Content checks are rule-based (`CONTENT_BLOCKLIST`); talent search matches skill names exactly.
+
+**Games: framework, chess, draughts, Ludo and the puzzle**
+
+| Area | What's in place |
+|---|---|
+| Engine framework | `src/games/engines/`: one shape every game plugs into (start, whose turn, apply a move, result, timeout result, what players see). Engines only know rules; `PlayService` is the referee for all games |
+| Referee (`PlayService`) | Checks it's your turn and the move is legal; server-side clocks with increments; resign; draw offer/accept/decline; every action saved in order (`GameMove`); results written to the session so `/games/sessions/{id}/result` works; a background check ends games when a clock runs out |
+| Chess | `chess.js` (BSD-2-Clause): checkmate, stalemate, threefold repetition, insufficient material, fifty-move rule, promotion; FIDE timeout rule (a draw if the opponent can't checkmate). Random colours. Default 10 minutes; invite-friend games can choose 1–60 minutes plus 0–60 s increment. Practice mode plays both sides without a clock. Playing the computer isn't available yet |
+| Draughts (`checkers`) | International 10×10 rules via `draughts.js` (MPL-2.0), vendored at a pinned commit in `src/games/engines/vendor/` with its licence (the npm release lacks flying kings and draw rules). One small, marked change: a move may name the pieces to take when two capture routes share start and end squares. Enforced: compulsory capture, majority capture, backward captures by men, flying kings, promotion. A player who can't move loses. Draws: king v king, threefold repetition, 25-move and 16-move rules, or agreement. Moves are `{ from, to, takes? }` on squares 1–50; the state lists every legal move. Default 10 minutes |
+| Ludo | Our own rules engine (no third-party code). 2–4 players: matchmaking or invite-friend tables start by themselves at 4, or earlier with `POST /games/sessions/{id}/start` (any player in matchmaking, the host in invite-friend; at least 2). 2 players get opposite colours. The server rolls the dice. Moves: `{ action: "roll" }` then `{ action: "move", token: 0–3 }`. Rules: a 6 to leave the yard, exact roll home, captures send tokens back except on the 8 safe squares, another roll after a 6, a capture or reaching home, a third 6 in a row ends the turn, no move means the turn passes. First with all four tokens home wins. With 3+ players, someone who resigns, times out or leaves is out and the rest play on. Default 5 minutes each plus 5 s per action |
+| Puzzle ("Grooveli Movers") | Single-player box-pushing with six original levels, each checked solvable by a full search. Moves: `{ action: "steps", steps: "UDLR…" }` (up to 500), `{ action: "undo", count? }`, `{ action: "restart" }`. The server replays every step, so solves can't be faked. Levels play in order; solving all six wins. No clock |
+| REST | `POST /games/sessions/{id}/moves`, `GET …/moves`, `POST …/resign`, `POST …/draw`, `POST …/start` |
+| Live channel | `wss://<host>/api/v1/realtime/games?sessionId=<id>`: players only; moves reach both players instantly; errors only to the sender; leaving for 60 s loses the game (`abandoned`) |
+
+Still to build: pool (our own TypeScript physics).
 
 ## Needed before the endpoints can be built
 

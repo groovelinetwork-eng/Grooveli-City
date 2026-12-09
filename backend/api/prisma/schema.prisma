@@ -1296,8 +1296,26 @@ model GameSession {
 
   players GameSessionPlayer[]
   invites GameInvite[]
+  moves   GameMove[]
 
   @@index([gameId, mode, status])
+}
+
+/// Every accepted action in a game, in order (append-only). Lets a game survive restarts and be replayed or audited.
+model GameMove {
+  id        String      @id @default(cuid())
+  sessionId String
+  session   GameSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  /// 1, 2, 3… per session
+  seq       Int
+  playerId  String
+  /// move | resign | offer-draw | accept-draw | decline-draw | timeout | abandon
+  kind      String
+  /// The game-specific move as the engine accepted it (e.g. { from, to, promotion, san } for chess)
+  data      Json?
+  at        DateTime    @default(now())
+
+  @@unique([sessionId, seq])
 }
 
 model GameSessionPlayer {

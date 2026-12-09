@@ -8,10 +8,16 @@ type Agent = ReturnType<typeof request.agent>;
 type Person = { agent: Agent; userId: string; email: string; membershipId: string; employeeId: string };
 
 /** A Monday `weeks` weeks from now (UTC), as YYYY-MM-DD. */
-function monday(weeks: number) {
+// The tests book leave up to about 7 weeks after the first Monday. Leave can't span two years, so in
+// late December the whole set starts in January instead; the weeks keep their distance from each other.
+const BASE_MONDAY = (() => {
   const d = new Date();
-  d.setUTCDate(d.getUTCDate() + ((8 - d.getUTCDay()) % 7 || 7) + weeks * 7);
-  return d.toISOString().slice(0, 10);
+  d.setUTCDate(d.getUTCDate() + ((8 - d.getUTCDay()) % 7 || 7));
+  while (new Date(d.getTime() + 49 * 86_400_000).getUTCFullYear() !== d.getUTCFullYear()) d.setUTCDate(d.getUTCDate() + 7);
+  return d;
+})();
+function monday(weeks: number) {
+  return new Date(BASE_MONDAY.getTime() + weeks * 7 * 86_400_000).toISOString().slice(0, 10);
 }
 const plus = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 

@@ -2,7 +2,7 @@
 
 > Generated from `src/openapi/routes.ts` by `pnpm openapi:export`. Do not edit by hand.
 
-Base URL: `/api/v1`. **205 operations**, of which **41** are marked **[added]** (not in the frontend's original list; added for production).
+Base URL: `/api/v1`. **210 operations**, of which **46** are marked **[added]** (not in the frontend's original list; added for production).
 Interactive docs: run the API and open `/api/docs`.
 
 ## System
@@ -298,4 +298,9 @@ Interactive docs: run the API and open `/api/docs`.
 | POST | `/games/sessions/{sessionId}/join` | Join a session | Signed in |  |
 | GET | `/games/sessions/{sessionId}` | Session state | Signed in |  |
 | GET | `/games/sessions/{sessionId}/result` | Session result | Signed in |  |
+| POST | `/games/sessions/{sessionId}/moves` | Make a move **[added]** | Signed in |  |
+| GET | `/games/sessions/{sessionId}/moves` | Every action so far, in order **[added]** | Signed in |  |
+| POST | `/games/sessions/{sessionId}/start` | Start a waiting game before every seat is filled **[added]** | Signed in |  |
+| POST | `/games/sessions/{sessionId}/resign` | Resign **[added]** | Signed in |  |
+| POST | `/games/sessions/{sessionId}/draw` | Offer, accept or decline a draw **[added]** | Signed in |  |
 | PUT | `/platform/games/{gameId}` | Set a game’s availability **[added]** | Grooveli platform admin |  |

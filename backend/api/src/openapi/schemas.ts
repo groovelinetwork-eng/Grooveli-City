@@ -753,7 +753,11 @@ const games: Record<string, Schema> = {
     {
       sessionId: id(), gameId: ref('GameId'), status: enumOf(['waiting', 'active', 'finished', 'cancelled']),
       players: arr(obj({ playerId: id(), displayName: str() })),
-      state: { description: 'Opaque game state; the city never reads it' },
+      state: {
+        type: 'object',
+        description: 'For games with an engine (chess, checkers, ludo and puzzle; not pool yet). Chess fields: fen, turn ("w"|"b"), check, san (moves so far), lastMove { from, to }. Checkers fields: fen (draughts FEN), turn ("w"|"b"), notation (e.g. "32-28", "28x19"), legalMoves [{ from, to, takes }] for the player to move, lastMove { from, to, takes }. Ludo fields: colours (in turn order), turn, dice (roll waiting to be used, or null), tokens (colour → 4 positions: -1 yard, 0–50 round the loop from that colour’s start, 51–55 home column, 56 home), squares (colour → loop square 0–51 or null), movableTokens, sixesInARow, outColours, last, board { loop, homeColumn, home, startSquares, safeSquares }; out (seat → loss|abandoned) once someone is knocked out. Puzzle fields: level, levelCount, levelName, board (rows: # wall, . spot, $ crate, * crate on spot, @ mover, + mover on spot), mover { x, y }, steps, pushes, solved [{ level, steps, pushes }]. All games: seats (seat → playerId), toMove (seats to act), yourSeats, clocksMs (seat → ms left, live; null in practice), incrementMs, drawOfferBy (playerId or null), seq (last action number), result { outcomes: playerId → win|loss|draw|abandoned, reason } once finished.',
+        additionalProperties: true,
+      },
     },
     { optional: ['state'] },
   ),

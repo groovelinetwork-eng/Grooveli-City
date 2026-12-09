@@ -250,6 +250,11 @@ describe('Step 6 — assistant, markets, presence, games (e2e)', () => {
 
   // ── Games ────────────────────────────────────────────────────────────────
   describe('games', () => {
+    // Other suites (e.g. chess) switch games on; start this block from the default "coming soon".
+    beforeAll(async () => {
+      await prisma.gameAvailability.deleteMany({});
+    });
+
     it('lists games un-enveloped, all coming soon until a platform admin enables one', async () => {
       const list = await request(app.getHttpServer()).get(`${API}/games`);
       expect(list.body).toEqual({ games: ['chess', 'checkers', 'ludo', 'pool', 'puzzle'].map((id) => ({ id, availability: 'coming-soon' })) });

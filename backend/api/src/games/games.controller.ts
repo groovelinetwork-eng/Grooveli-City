@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Req, Res } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { User } from '@prisma/client';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -9,7 +10,15 @@ import { GAME_IDS, GamesService } from './games.service';
 
 const gamePipe = new ZodPipe(z.enum(GAME_IDS));
 const idPipe = new ZodPipe(zId);
-const SessionBody = z.object({ mode: z.enum(['invite-friend', 'matchmaking', 'solo-challenge', 'practice']) }).strict();
+const SessionBody = z
+  .object({
+    mode: z.enum(['invite-friend', 'matchmaking', 'solo-challenge', 'practice']),
+    /** Optional clocks for invite-friend games [added]. Matchmaking always uses the game's default. */
+    timeControl: z.object({ initialSeconds: z.number().int().min(60).max(3600), incrementSeconds: z.number().int().min(0).max(60) }).strict().optional(),
+  })
+  .strict();
+const MoveBody = z.object({ move: z.unknown(), expectedSeq: z.number().int().min(0).optional() }).strict();
+const DrawBody = z.object({ action: z.enum(['offer', 'accept', 'decline']) }).strict();
 const InviteBody = z.object({ connectionId: zId }).strict();
 const AvailabilityBody = z.object({ availability: z.enum(['coming-soon', 'available', 'maintenance']), message: z.string().trim().max(200).optional() }).strict();
 
@@ -28,7 +37,7 @@ export class GamesController {
   @Post(':gameId/sessions')
   async create(@CurrentUser() user: User, @Param('gameId', gamePipe) gameId: (typeof GAME_IDS)[number], @Body(new ZodPipe(SessionBody)) body: z.infer<typeof SessionBody>, @Res({ passthrough: true }) res: Response) {
     res.status(201);
-    return this.games.create(user, gameId, body.mode);
+    return this.games.create(user, gameId, body.mode, body.timeControl);
   }
 
   @HttpCode(200)
@@ -52,6 +61,40 @@ export class GamesController {
   @Get('sessions/:sessionId')
   async get(@CurrentUser() user: User, @Param('sessionId', idPipe) id: string) {
     return this.games.get(user, id);
+  }
+
+  /** Make a move. The server checks it's your turn and that the move is legal. [added] */
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  @HttpCode(200)
+  @Post('sessions/:sessionId/moves')
+  async move(@CurrentUser() user: User, @Param('sessionId', idPipe) id: string, @Body(new ZodPipe(MoveBody)) body: z.infer<typeof MoveBody>) {
+    return this.games.act(user, id, { type: 'move', move: body.move }, body.expectedSeq);
+  }
+
+  /** Every action so far, in order. [added] */
+  @Get('sessions/:sessionId/moves')
+  async moves(@CurrentUser() user: User, @Param('sessionId', idPipe) id: string) {
+    return this.games.moves(user, id);
+  }
+
+  /** Start a waiting game before every seat is filled (Ludo: 2–4 players). [added] */
+  @HttpCode(200)
+  @Post('sessions/:sessionId/start')
+  async start(@CurrentUser() user: User, @Param('sessionId', idPipe) id: string) {
+    return this.games.start(user, id);
+  }
+
+  @HttpCode(200)
+  @Post('sessions/:sessionId/resign')
+  async resign(@CurrentUser() user: User, @Param('sessionId', idPipe) id: string) {
+    return this.games.act(user, id, { type: 'resign' });
+  }
+
+  /** Offer, accept or decline a draw. [added] */
+  @HttpCode(200)
+  @Post('sessions/:sessionId/draw')
+  async draw(@CurrentUser() user: User, @Param('sessionId', idPipe) id: string, @Body(new ZodPipe(DrawBody)) body: z.infer<typeof DrawBody>) {
+    return this.games.act(user, id, { type: `${body.action}-draw` as 'offer-draw' | 'accept-draw' | 'decline-draw' });
   }
 
   @Get('sessions/:sessionId/result')

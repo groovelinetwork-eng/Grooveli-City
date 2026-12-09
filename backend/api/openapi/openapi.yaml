@@ -79,6 +79,21 @@ info:
     - The AI assistant never submits applications without the confirm call.
 
 
+    ## Live games (WebSocket)
+
+    `wss://<host>/api/v1/realtime/games?sessionId=<id>` — session cookie, allowed Origin, players of that session only (401/403/404
+    otherwise).
+
+    - Client → server: `{ "type": "move", "move", "expectedSeq"? }`, `{ "type": "resign" }`, `{ "type": "offer-draw" | "accept-draw" |
+    "decline-draw" }`, `{ "type": "sync" }`.
+
+    - Server → client: `{ "type": "state", session }` on connect and sync; `{ "type": "update", action, session }` after every accepted
+    action, to every player; `{ "type": "connection", playerId, connected }`; `{ "type": "error", code, message }` to the sender only.
+
+    - A player who disconnects from an active game and doesn't return within 60 seconds loses (outcome `abandoned`). Clocks run on the
+    server: a player out of time loses even if nobody is connected.
+
+
     ## Real-time presence (WebSocket)
 
     `wss://<host>/api/v1/realtime/presence` — signs in with the session cookie; the `Origin` must be an allowed web origin (401/403
@@ -13131,10 +13146,18 @@ paths:
     post:
       operationId: createGameSession
       summary: Start a game session
-      description: |-
+      description: >-
         **Access:** Signed in
 
+
         **409 NOT_ALLOWED_IN_STATE:** Game not available
+
+
+
+
+        practice: you play every side, no clock. solo-challenge needs a computer opponent (none yet for 2+ player games: 400; the puzzle is
+        single-player, so solo-challenge and practice both work). timeControl [added] applies to invite-friend games; matchmaking uses the
+        default (chess and checkers: 10 minutes, no increment; ludo: 5 minutes plus 5 s per action; puzzle: no clock).
       tags:
         - Games
       security:
@@ -13184,6 +13207,21 @@ paths:
                     - matchmaking
                     - solo-challenge
                     - practice
+                timeControl:
+                  type: object
+                  properties:
+                    initialSeconds:
+                      type: integer
+                      minimum: 60
+                      maximum: 3600
+                    incrementSeconds:
+                      type: integer
+                      minimum: 0
+                      maximum: 60
+                  required:
+                    - initialSeconds
+                    - incrementSeconds
+                  additionalProperties: false
               required:
                 - mode
               additionalProperties: false
@@ -13429,6 +13467,347 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
       x-access: user
+  /games/sessions/{sessionId}/moves:
+    post:
+      operationId: makeGameMove
+      summary: Make a move [added]
+      description: >-
+        **Access:** Signed in
+
+
+        **Rate limit:** 120/min per user
+
+
+        **409 CONFLICT:** expectedSeq is out of date
+
+
+        **409 NOT_ALLOWED_IN_STATE:** Not your turn, game over, or your time ran out (the game then ends on time)
+
+
+
+
+        The server checks it is your turn and the move is legal (400 VALIDATION_FAILED when it is not), updates the clocks, and ends the
+        game on checkmate, stalemate, repetition, insufficient material or the fifty-move rule. Every player connected to the live channel
+        receives the update.
+      tags:
+        - Games
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          description: Game session ID
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        '200':
+          description: OK (not enveloped)
+          headers:
+            X-Request-Id:
+              description: Unique request ID (also accepted on the request for tracing)
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                move:
+                  description: >-
+                    Game-specific. Chess: { from: "e2", to: "e4", promotion?: "q" | "r" | "b" | "n" }. Checkers (international draughts,
+                    squares 1–50): { from: 32, to: 28, takes?: [squares] }; takes is only needed when two capture routes share the same
+                    start and end squares. Ludo: { action: "roll" }, then { action: "move", token: 0–3 } (the server rolls). Puzzle: {
+                    action: "steps", steps: "UDLR…" } (1–500), { action: "undo", count?: 1–500 } or { action: "restart" }
+                expectedSeq:
+                  type: integer
+                  minimum: 0
+                  description: The seq you last saw; a mismatch returns 409 CONFLICT instead of applying a move to a position you have not seen
+              required:
+                - move
+              additionalProperties: false
+      x-access: user
+      x-rate-limit: 120/min per user
+      x-added: true
+    get:
+      operationId: listGameMoves
+      summary: Every action so far, in order [added]
+      description: '**Access:** Signed in'
+      tags:
+        - Games
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          description: Game session ID
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        '200':
+          description: OK (not enveloped)
+          headers:
+            X-Request-Id:
+              description: Unique request ID (also accepted on the request for tracing)
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessionId:
+                    type: string
+                    minLength: 1
+                    maxLength: 64
+                    description: Opaque identifier
+                  moves:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        seq:
+                          type: integer
+                        kind:
+                          type: string
+                          enum:
+                            - move
+                            - resign
+                            - offer-draw
+                            - accept-draw
+                            - decline-draw
+                            - timeout
+                            - abandon
+                        playerId:
+                          type: string
+                          minLength: 1
+                          maxLength: 64
+                          description: Opaque identifier
+                        data:
+                          nullable: true
+                          description: >-
+                            Chess move: { seat, from, to, promotion?, san, lan }. Checkers move: { seat, from, to, takes, notation }. Ludo:
+                            { seat, action: "roll", roll, passed?: "no-move" | "three-sixes" } or { seat, action: "move", roll, token, from,
+                            to, captured?, home? }. Puzzle: { seat, action, level, steps?, solved?, count? }
+                        at:
+                          type: string
+                          format: date-time
+                          example: '2026-11-23T09:30:00.000Z'
+                      required:
+                        - seq
+                        - kind
+                        - playerId
+                        - data
+                        - at
+                required:
+                  - sessionId
+                  - moves
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      x-access: user
+      x-added: true
+  /games/sessions/{sessionId}/start:
+    post:
+      operationId: startGame
+      summary: Start a waiting game before every seat is filled [added]
+      description: |-
+        **Access:** Signed in
+
+        **409 NOT_ALLOWED_IN_STATE:** Already started, too few players, or a game that only starts when full
+
+
+
+        Ludo only (2–4 players; at least 2 to start). Matchmaking: any player in the lobby. Invite-friend: only the host (others get 403).
+      tags:
+        - Games
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          description: Game session ID
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        '200':
+          description: OK (not enveloped)
+          headers:
+            X-Request-Id:
+              description: Unique request ID (also accepted on the request for tracing)
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      x-access: user
+      x-added: true
+  /games/sessions/{sessionId}/resign:
+    post:
+      operationId: resignGame
+      summary: Resign [added]
+      description: |-
+        **Access:** Signed in
+
+        **409 NOT_ALLOWED_IN_STATE:** Game not active, or you are already out
+
+
+
+        Two-player games end at once. In Ludo with 3+ players the resigning player is out and the others play on.
+      tags:
+        - Games
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          description: Game session ID
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        '200':
+          description: OK (not enveloped)
+          headers:
+            X-Request-Id:
+              description: Unique request ID (also accepted on the request for tracing)
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      x-access: user
+      x-added: true
+  /games/sessions/{sessionId}/draw:
+    post:
+      operationId: answerDraw
+      summary: Offer, accept or decline a draw [added]
+      description: |-
+        **Access:** Signed in
+
+        **409 CONFLICT:** You already offered
+
+        **409 NOT_ALLOWED_IN_STATE:** No offer to answer, your own offer, or draws not allowed (practice)
+
+
+
+        A move by either player withdraws a pending offer.
+      tags:
+        - Games
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          description: Game session ID
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        '200':
+          description: OK (not enveloped)
+          headers:
+            X-Request-Id:
+              description: Unique request ID (also accepted on the request for tracing)
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                action:
+                  type: string
+                  enum:
+                    - offer
+                    - accept
+                    - decline
+              required:
+                - action
+              additionalProperties: false
+      x-access: user
+      x-added: true
   /platform/games/{gameId}:
     put:
       operationId: setGameAvailability
@@ -18624,7 +19003,19 @@ components:
               - playerId
               - displayName
         state:
-          description: Opaque game state; the city never reads it
+          type: object
+          description: >-
+            For games with an engine (chess, checkers, ludo and puzzle; not pool yet). Chess fields: fen, turn ("w"|"b"), check, san (moves
+            so far), lastMove { from, to }. Checkers fields: fen (draughts FEN), turn ("w"|"b"), notation (e.g. "32-28", "28x19"),
+            legalMoves [{ from, to, takes }] for the player to move, lastMove { from, to, takes }. Ludo fields: colours (in turn order),
+            turn, dice (roll waiting to be used, or null), tokens (colour → 4 positions: -1 yard, 0–50 round the loop from that colour’s
+            start, 51–55 home column, 56 home), squares (colour → loop square 0–51 or null), movableTokens, sixesInARow, outColours, last,
+            board { loop, homeColumn, home, startSquares, safeSquares }; out (seat → loss|abandoned) once someone is knocked out. Puzzle
+            fields: level, levelCount, levelName, board (rows: # wall, . spot, $ crate, * crate on spot, @ mover, + mover on spot), mover {
+            x, y }, steps, pushes, solved [{ level, steps, pushes }]. All games: seats (seat → playerId), toMove (seats to act), yourSeats,
+            clocksMs (seat → ms left, live; null in practice), incrementMs, drawOfferBy (playerId or null), seq (last action number), result
+            { outcomes: playerId → win|loss|draw|abandoned, reason } once finished.
+          additionalProperties: true
       required:
         - sessionId
         - gameId

@@ -55,6 +55,12 @@ Over the limit returns 429 \`RATE_LIMITED\` with \`Retry-After\`.
 - Blocking removes the connection and blocks invitations and messages both ways.
 - The AI assistant never submits applications without the confirm call.
 
+## Live games (WebSocket)
+\`wss://<host>/api/v1/realtime/games?sessionId=<id>\` — session cookie, allowed Origin, players of that session only (401/403/404 otherwise).
+- Client → server: \`{ "type": "move", "move", "expectedSeq"? }\`, \`{ "type": "resign" }\`, \`{ "type": "offer-draw" | "accept-draw" | "decline-draw" }\`, \`{ "type": "sync" }\`.
+- Server → client: \`{ "type": "state", session }\` on connect and sync; \`{ "type": "update", action, session }\` after every accepted action, to every player; \`{ "type": "connection", playerId, connected }\`; \`{ "type": "error", code, message }\` to the sender only.
+- A player who disconnects from an active game and doesn't return within 60 seconds loses (outcome \`abandoned\`). Clocks run on the server: a player out of time loses even if nobody is connected.
+
 ## Real-time presence (WebSocket)
 \`wss://<host>/api/v1/realtime/presence\` — signs in with the session cookie; the \`Origin\` must be an allowed web origin (401/403 otherwise).
 - Client → server: \`{ "type": "update", "district", "position": { "x", "z" }, "status": "exploring" | "at-event" | "in-building" | "idle" }\` — at most 2 accepted per second.

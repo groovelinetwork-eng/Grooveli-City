@@ -5,17 +5,21 @@ import { ApiError } from '../common/api-exception.filter';
 import { NotificationService } from '../notifications/notification.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SocialService } from '../social/social.service';
+import { PlayService } from './play.service';
 
 export const GAME_IDS = ['chess', 'checkers', 'ludo', 'pool', 'puzzle'] as const;
 export type GameId = (typeof GAME_IDS)[number];
 export type GameMode = 'invite-friend' | 'matchmaking' | 'solo-challenge' | 'practice';
 const MAX_PLAYERS: Record<GameId, number> = { chess: 2, checkers: 2, ludo: 4, pool: 2, puzzle: 1 };
 type Actor = { user: User; ip?: string };
+export type TimeControl = { initialSeconds: number; incrementSeconds: number };
+/** Games that have a computer opponent for "solo-challenge". None yet. */
+const HAS_BOT: Partial<Record<GameId, boolean>> = {};
 
 /**
  * Game availability and session lifecycle (lobby, invites, matchmaking).
- * No betting or real money. Gameplay state is owned by the game engines,
- * which aren't built yet, so every game starts as "coming-soon".
+ * No betting or real money. Games with an engine (see engines/) are played
+ * through PlayService; the rest stay "coming-soon".
  */
 @Injectable()
 export class GamesService {
@@ -24,6 +28,7 @@ export class GamesService {
     private readonly social: SocialService,
     private readonly notifications: NotificationService,
     private readonly audit: AuditService,
+    private readonly play: PlayService,
   ) {}
 
   async list() {
@@ -49,7 +54,7 @@ export class GamesService {
     }
   }
 
-  private async toApi(s: GameSession & { players?: { userId: string }[] }) {
+  private async toApi(s: GameSession & { players?: { userId: string }[] }, viewerId?: string) {
     const players = s.players ?? (await this.prisma.gameSessionPlayer.findMany({ where: { sessionId: s.id }, orderBy: { joinedAt: 'asc' } }));
     const names = new Map((await this.prisma.user.findMany({ where: { id: { in: players.map((p) => p.userId) } }, select: { id: true, displayName: true } })).map((u) => [u.id, u.displayName]));
     return {
@@ -57,20 +62,30 @@ export class GamesService {
       gameId: s.gameId,
       status: s.status,
       players: players.map((p) => ({ playerId: p.userId, displayName: names.get(p.userId) ?? 'Player' })),
-      ...(s.state !== null ? { state: s.state } : {}),
+      ...(s.state !== null ? { state: this.play.view(s, viewerId) } : {}),
     };
   }
 
-  async create(user: User, gameId: GameId, mode: GameMode) {
+  async create(user: User, gameId: GameId, mode: GameMode, timeControl?: TimeControl) {
     await this.assertAvailable(gameId);
     if (mode === 'matchmaking') return this.matchmake(user, gameId);
     const solo = mode === 'solo-challenge' || mode === 'practice';
     if (!solo && MAX_PLAYERS[gameId] === 1) throw new ApiError(HttpStatus.BAD_REQUEST, 'VALIDATION_FAILED', 'This game is single-player', { mode: 'Use solo-challenge or practice' });
+    const hasEngine = !!this.play.engineFor(gameId);
+    if (mode === 'solo-challenge' && hasEngine && MAX_PLAYERS[gameId] > 1 && !HAS_BOT[gameId]) {
+      throw new ApiError(HttpStatus.BAD_REQUEST, 'VALIDATION_FAILED', "Playing against the computer isn't available for this game yet", { mode: 'Use practice, invite-friend or matchmaking' });
+    }
+    // Practice: one player controls every seat, no clock. Invite-friend: the chosen time control waits until the table fills.
+    const state = solo ? this.play.initState(gameId, [user.id], mode === 'practice') : timeControl ? { timeControl } : null;
     const s = await this.prisma.gameSession.create({
-      data: { gameId, mode, maxPlayers: solo ? 1 : MAX_PLAYERS[gameId], createdById: user.id, status: solo ? 'active' : 'waiting', players: { create: { userId: user.id } } },
+      data: {
+        gameId, mode, maxPlayers: solo ? 1 : MAX_PLAYERS[gameId], createdById: user.id, status: solo ? 'active' : 'waiting',
+        ...(state ? { state: state as unknown as Prisma.InputJsonValue } : {}),
+        players: { create: { userId: user.id } },
+      },
       include: { players: true },
     });
-    return this.toApi(s);
+    return this.toApi(s, user.id);
   }
 
   async matchmake(user: User, gameId: GameId) {
@@ -93,13 +108,44 @@ export class GamesService {
       await tx.gameSessionPlayer.create({ data: { sessionId: rows[0]!.id, userId: user.id } });
       return this.fillIfFull(tx, rows[0]!.id);
     });
-    return this.toApi(session);
+    return this.toApi(session, user.id);
   }
 
   private async fillIfFull(tx: Prisma.TransactionClient, sessionId: string) {
-    const s = await tx.gameSession.findUniqueOrThrow({ where: { id: sessionId }, include: { players: true } });
-    if (s.players.length >= s.maxPlayers && s.status === 'waiting') return tx.gameSession.update({ where: { id: sessionId }, data: { status: 'active' } });
+    const s = await tx.gameSession.findUniqueOrThrow({ where: { id: sessionId }, include: { players: { orderBy: { joinedAt: 'asc' } } } });
+    if (s.players.length >= s.maxPlayers && s.status === 'waiting') return this.activate(tx, s);
     return s;
+  }
+
+  /** Deals seats and starts the clocks. */
+  private activate(tx: Prisma.TransactionClient, s: GameSession & { players: { userId: string }[] }) {
+    const pending = (s.state as { timeControl?: TimeControl } | null)?.timeControl;
+    const state = this.play.initState(s.gameId, s.players.map((p) => p.userId), false, pending);
+    return tx.gameSession.update({
+      where: { id: s.id },
+      data: { status: 'active', ...(state ? { state: state as unknown as Prisma.InputJsonValue } : {}) },
+      include: { players: { orderBy: { joinedAt: 'asc' } } },
+    });
+  }
+
+  /**
+   * Starts a waiting game before every seat is filled, for games that allow it
+   * (Ludo: 2–4 players). Invite-friend: only the host. Matchmaking: any player.
+   */
+  async start(user: User, sessionId: string) {
+    const session = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "GameSession" WHERE id = ${sessionId} FOR UPDATE`;
+      const s = await tx.gameSession.findUnique({ where: { id: sessionId }, include: { players: { orderBy: { joinedAt: 'asc' } } } });
+      if (!s || !s.players.some((p) => p.userId === user.id)) throw new ApiError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Game session not found');
+      if (s.status !== 'waiting') throw new ApiError(HttpStatus.CONFLICT, 'NOT_ALLOWED_IN_STATE', 'This game has already started');
+      if (s.mode === 'invite-friend' && s.createdById !== user.id) throw new ApiError(HttpStatus.FORBIDDEN, 'FORBIDDEN', 'Only the host can start this game');
+      const engine = this.play.engineFor(s.gameId);
+      const min = engine?.minPlayers ?? s.maxPlayers;
+      if (!engine || min >= s.maxPlayers) throw new ApiError(HttpStatus.CONFLICT, 'NOT_ALLOWED_IN_STATE', 'This game starts by itself when every seat is filled');
+      if (s.players.length < min) throw new ApiError(HttpStatus.CONFLICT, 'NOT_ALLOWED_IN_STATE', `This game needs at least ${min} players`);
+      return this.activate(tx, s);
+    });
+    return this.toApi(session, user.id);
   }
 
   private async session(sessionId: string) {
@@ -138,13 +184,34 @@ export class GamesService {
       await tx.gameSessionPlayer.create({ data: { sessionId, userId: user.id } });
       return this.fillIfFull(tx, sessionId);
     });
-    return this.toApi(session);
+    return this.toApi(session, user.id);
   }
 
   async get(user: User, sessionId: string) {
     const s = await this.session(sessionId);
     if (!s.players.some((p) => p.userId === user.id)) throw new ApiError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Game session not found');
-    return this.toApi(s);
+    return this.toApi(s, user.id);
+  }
+
+  /** The session as `viewerId` sees it (used by the live channel). */
+  async viewFor(sessionId: string, viewerId: string) {
+    return this.get({ id: viewerId } as User, sessionId);
+  }
+
+  /** Whether `userId` is a player in the session. */
+  async isPlayer(sessionId: string, userId: string) {
+    return !!(await this.prisma.gameSessionPlayer.findUnique({ where: { sessionId_userId: { sessionId, userId } } }));
+  }
+
+  async act(user: User, sessionId: string, action: Parameters<PlayService['act']>[2], expectedSeq?: number) {
+    await this.play.act(user.id, sessionId, action, expectedSeq);
+    return this.get(user, sessionId);
+  }
+
+  async moves(user: User, sessionId: string) {
+    const s = await this.session(sessionId);
+    if (!s.players.some((p) => p.userId === user.id)) throw new ApiError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Game session not found');
+    return { sessionId, moves: await this.play.moves(sessionId) };
   }
 
   async result(user: User, sessionId: string) {
