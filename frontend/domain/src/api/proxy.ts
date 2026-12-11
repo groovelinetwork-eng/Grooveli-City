@@ -22,6 +22,14 @@
  *   SameSite, Path and expiry are preserved.
  * - Responses for non-public operations are marked `private, no-store` so no
  *   shared cache (CDN) can serve one user's data to another.
+ * - Visitor IP for the backend's signed-out rate limits (optional, see
+ *   parseProxyForwarding): only when BOTH a shared secret and a trusted
+ *   platform IP header are configured, the proxy adds `x-grooveli-client-ip`
+ *   and `x-grooveli-proxy-secret` to the upstream request. Values a browser
+ *   sends under those names are never forwarded (allow-list above), the IP is
+ *   read only from the configured platform header and must be a single valid
+ *   IP, and the secret goes only to the configured target, never into a
+ *   response or a log.
  */
 import { OPERATIONS } from './generated/operations';
 import type { OperationInfo } from './operation-info';
@@ -84,6 +92,64 @@ export interface ApiProxyConfig {
   operations?: readonly OperationInfo[];
   /** Extra origins allowed to send unsafe requests (besides the request's own origin). */
   allowedOrigins?: readonly string[];
+  /** Trusted visitor-IP forwarding (parseProxyForwarding). Omitted or disabled: nothing is added. */
+  forwarding?: ProxyForwarding;
+}
+
+// ── Trusted visitor-IP forwarding (backend: backend/api/src/common/throttle.guard.ts) ─────────
+export const PROXY_CLIENT_IP_HEADER = 'x-grooveli-client-ip';
+export const PROXY_SECRET_HEADER = 'x-grooveli-proxy-secret';
+/** The backend refuses shorter secrets (backend/api/src/config/env.ts: PROXY_SHARED_SECRET min 32). */
+export const PROXY_SECRET_MIN_LENGTH = 32;
+/**
+ * Request headers that the hosting platform itself sets to the visitor's IP. Only these can be
+ * chosen as the trusted source: on Vercel, `x-real-ip` and `x-vercel-forwarded-for` carry the
+ * client IP as seen by Vercel's edge (https://vercel.com/docs/headers/request-headers). Any other
+ * host must not enable forwarding unless it guarantees the same.
+ */
+export const TRUSTED_CLIENT_IP_HEADERS = ['x-real-ip', 'x-vercel-forwarded-for'] as const;
+export type TrustedClientIpHeader = (typeof TRUSTED_CLIENT_IP_HEADERS)[number];
+
+export type ProxyForwarding =
+  | { enabled: true; secret: string; clientIpHeader: TrustedClientIpHeader }
+  | { enabled: false; reason: 'secret-missing' | 'secret-too-short' | 'ip-source-missing' | 'ip-source-not-trusted' };
+
+/**
+ * Reads PROXY_SHARED_SECRET and API_PROXY_CLIENT_IP_HEADER (server-only variables). Forwarding is
+ * enabled only when both are valid; otherwise the proxy behaves exactly as before and the backend
+ * rate-limits signed-out requests by the proxy's own address. The result never echoes the secret.
+ */
+export function parseProxyForwarding(env: { secret?: string | undefined; clientIpHeader?: string | undefined }): ProxyForwarding {
+  const secret = env.secret?.trim() ?? '';
+  if (!secret) return { enabled: false, reason: 'secret-missing' };
+  if (secret.length < PROXY_SECRET_MIN_LENGTH) return { enabled: false, reason: 'secret-too-short' };
+  const header = env.clientIpHeader?.trim().toLowerCase() ?? '';
+  if (!header) return { enabled: false, reason: 'ip-source-missing' };
+  if (!(TRUSTED_CLIENT_IP_HEADERS as readonly string[]).includes(header)) return { enabled: false, reason: 'ip-source-not-trusted' };
+  return { enabled: true, secret, clientIpHeader: header as TrustedClientIpHeader };
+}
+
+const IPV4_OCTET = '(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
+const IPV4 = new RegExp(`^${IPV4_OCTET}(\\.${IPV4_OCTET}){3}$`);
+const IPV6_CHARS = /^[0-9A-Fa-f:.]{2,45}$/;
+
+/**
+ * A single IPv4 or IPv6 address, or null. Lists ("a, b"), ports, zone ids, brackets and anything
+ * else are refused. Everything accepted here also passes the backend's own check (node:net isIP);
+ * dependency-free so the module needs no Node type declarations. IPv6 syntax is validated by the
+ * WHATWG URL parser, after a character allow-list that leaves it nothing but an address to parse.
+ */
+export function parseVisitorIp(raw: string | null): string | null {
+  const v = raw?.trim() ?? '';
+  if (!v || v.length > 45) return null;
+  if (IPV4.test(v)) return v;
+  if (!v.includes(':') || !IPV6_CHARS.test(v)) return null;
+  try {
+    new URL(`http://[${v}]/`);
+    return v;
+  } catch {
+    return null;
+  }
 }
 
 export type ProxyTarget = { ok: true; origin: string } | { ok: false; reason: string };
@@ -191,6 +257,7 @@ export function createApiProxy(config: ApiProxyConfig): (request: Request) => Pr
   const doFetch = config.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const timeoutMs = config.timeoutMs ?? DEFAULT_PROXY_TIMEOUT_MS;
   const maxBody = config.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
+  const forwarding: ProxyForwarding = config.forwarding ?? { enabled: false, reason: 'secret-missing' };
 
   return async function proxy(request: Request): Promise<Response> {
     const incomingId = request.headers.get('x-request-id');
@@ -219,6 +286,18 @@ export function createApiProxy(config: ApiProxyConfig): (request: Request) => Pr
     if (requestId) headers.set('x-request-id', requestId);
     const cookie = filterCookieHeader(request.headers.get('cookie'));
     if (cookie) headers.set('cookie', cookie);
+    // Browser-supplied values are never forwarded (the allow-list above excludes them); only the
+    // proxy itself may set these, from the platform header and the server-only secret.
+    headers.delete(PROXY_CLIENT_IP_HEADER);
+    headers.delete(PROXY_SECRET_HEADER);
+    if (forwarding.enabled) {
+      const visitorIp = parseVisitorIp(request.headers.get(forwarding.clientIpHeader));
+      // No trusted IP: send neither header, so the backend falls back to the proxy's address.
+      if (visitorIp) {
+        headers.set(PROXY_CLIENT_IP_HEADER, visitorIp);
+        headers.set(PROXY_SECRET_HEADER, forwarding.secret);
+      }
+    }
 
     let body: ArrayBuffer | undefined;
     if (method !== 'GET' && method !== 'HEAD') {

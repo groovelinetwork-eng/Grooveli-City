@@ -4,14 +4,15 @@ import type { GameId } from '../world/gamesZone';
 /**
  * Grooveli Games — typed catalogue and service abstraction.
  *
- * The 3D Games Zone only shows physical stations and information panels. Game
- * rules, sessions, matchmaking, invitations and results belong to a future
- * games backend (see docs/GAMES_CONTRACT.md); nothing here simulates them.
+ * The 3D Games Zone shows physical stations and information panels and links
+ * to the web Games Hub, where games are played (G06). Game rules, sessions,
+ * invitations and results belong to the games backend; nothing here
+ * simulates them, and the city starts no session itself.
  *
- * A game is playable in the city only when BOTH are true:
+ * A game can be entered from the city only when BOTH are true:
  *   1. the games service reports it `available`, and
- *   2. a frontend client for it is registered in GAME_CLIENTS.
- * Neither exists yet, so every game is shown as "Coming soon".
+ *   2. the web app has a gameplay screen for it (GAME_CLIENTS).
+ * Pool has no game yet, so it stays "Coming soon".
  */
 export const GAME_IDS = ['chess', 'checkers', 'ludo', 'pool', 'puzzle'] as const satisfies readonly GameId[];
 
@@ -28,7 +29,7 @@ export interface GameDefinition {
   tagline: string;
   description: string;
   players: { min: number; max: number };
-  /** Modes planned for this game (not yet available). */
+  /** Ways to play this game (Pool: planned). */
   plannedModes: PlayMode[];
   accent: string;
 }
@@ -41,16 +42,16 @@ export const GAME_CATALOGUE: Record<GameId, GameDefinition> = {
     tagline: 'Think ahead, play fair',
     description: 'Classic two-player chess at the terrace tables — challenge a colleague or a new connection to a thoughtful match.',
     players: { min: 2, max: 2 },
-    plannedModes: ['invite-friend', 'matchmaking'],
+    plannedModes: ['invite-friend', 'matchmaking', 'practice'],
     accent: '#a78bfa',
   },
   checkers: {
     id: 'checkers',
-    title: 'Checkers',
+    title: 'International Draughts',
     tagline: 'Quick, friendly, strategic',
-    description: 'Fast-paced draughts for a short break between applications, interviews or meetings.',
+    description: 'Draughts on the 10×10 international board — a short break between applications, interviews or meetings.',
     players: { min: 2, max: 2 },
-    plannedModes: ['invite-friend', 'matchmaking'],
+    plannedModes: ['invite-friend', 'matchmaking', 'practice'],
     accent: '#f472b6',
   },
   ludo: {
@@ -59,12 +60,12 @@ export const GAME_CATALOGUE: Record<GameId, GameDefinition> = {
     tagline: 'Roll, race, connect',
     description: 'The much-loved race board game for two to four players — a relaxed way to meet people around the city.',
     players: { min: 2, max: 4 },
-    plannedModes: ['invite-friend', 'matchmaking'],
+    plannedModes: ['invite-friend', 'matchmaking', 'practice'],
     accent: '#facc15',
   },
   pool: {
     id: 'pool',
-    title: '8-Ball Pool',
+    title: 'Pool',
     tagline: 'Line up the perfect shot',
     description: 'Head-to-head 8-ball pool on the covered pool deck — aim, power and a steady hand.',
     players: { min: 2, max: 2 },
@@ -73,9 +74,9 @@ export const GAME_CATALOGUE: Record<GameId, GameDefinition> = {
   },
   puzzle: {
     id: 'puzzle',
-    title: 'Puzzles',
+    title: 'Grooveli Movers',
     tagline: 'Sharpen your problem solving',
-    description: 'Logic and pattern challenges you can play on your own at the puzzle tables.',
+    description: 'A warehouse puzzle you play on your own: push every crate onto a delivery spot across six levels.',
     players: { min: 1, max: 1 },
     plannedModes: ['solo-challenge', 'practice'],
     accent: '#38bdf8',
@@ -83,9 +84,9 @@ export const GAME_CATALOGUE: Record<GameId, GameDefinition> = {
 };
 
 export const MODE_LABEL: Record<PlayMode, string> = {
-  'invite-friend': 'Invite a friend',
-  matchmaking: 'Find an opponent',
-  'solo-challenge': 'Solo challenges',
+  'invite-friend': 'Invite friends',
+  matchmaking: 'Find players',
+  'solo-challenge': 'Solo run',
   practice: 'Practice',
 };
 
@@ -218,11 +219,11 @@ export function createGamesService(apiBase: string | null): GamesService {
 }
 
 /**
- * Frontend game clients (board UI, rules presentation) registered per game.
- * Empty until a game is actually built; keeps "Play" hidden even if the
- * backend were to report a game as available.
+ * Games with a gameplay screen in the web app (frontend/web lib/games/catalogue.ts
+ * WEB_PLAYABLE_GAMES). Pool has none, so it can't be entered even if the
+ * backend were to report it available.
  */
-export const GAME_CLIENTS: Partial<Record<GameId, true>> = {};
+export const GAME_CLIENTS: Partial<Record<GameId, true>> = { chess: true, checkers: true, ludo: true, puzzle: true };
 
 export function isPlayable(listing: GameListing | undefined): boolean {
   return !!listing && listing.availability === 'available' && GAME_CLIENTS[listing.id] === true;

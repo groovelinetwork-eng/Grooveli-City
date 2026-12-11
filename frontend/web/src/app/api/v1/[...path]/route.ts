@@ -10,8 +10,12 @@
  * Server-only configuration (never NEXT_PUBLIC_):
  *   API_PROXY_TARGET      backend origin, e.g. https://grooveli-city.onrender.com
  *   API_PROXY_TIMEOUT_MS  upstream timeout, default 55000, capped at 55000
+ *   PROXY_SHARED_SECRET   optional; the same value as the backend's PROXY_SHARED_SECRET (≥ 32 chars)
+ *   API_PROXY_CLIENT_IP_HEADER  optional; the platform header holding the visitor IP
+ *                         (Vercel: x-real-ip). Both must be set for visitor-IP forwarding;
+ *                         otherwise nothing extra is sent (see parseProxyForwarding).
  */
-import { createApiProxy, proxyTimeoutFromEnv } from '@grooveli/frontend-domain/api/proxy';
+import { createApiProxy, parseProxyForwarding, proxyTimeoutFromEnv } from '@grooveli/frontend-domain/api/proxy';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -21,7 +25,11 @@ export const maxDuration = 60;
 
 let proxy: ((request: Request) => Promise<Response>) | null = null;
 const handle = (request: Request) => {
-  proxy ??= createApiProxy({ target: process.env.API_PROXY_TARGET, timeoutMs: proxyTimeoutFromEnv(process.env.API_PROXY_TIMEOUT_MS) });
+  proxy ??= createApiProxy({
+    target: process.env.API_PROXY_TARGET,
+    timeoutMs: proxyTimeoutFromEnv(process.env.API_PROXY_TIMEOUT_MS),
+    forwarding: parseProxyForwarding({ secret: process.env.PROXY_SHARED_SECRET, clientIpHeader: process.env.API_PROXY_CLIENT_IP_HEADER }),
+  });
   return proxy(request);
 };
 

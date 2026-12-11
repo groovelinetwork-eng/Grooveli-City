@@ -147,9 +147,10 @@ function crowdSpots(): CrowdSpot[] {
 
 /**
  * Grooveli Games Zone on Grooveli Plaza (world/gamesZone.ts): pavilion,
- * Chess & Checkers terraces, covered 8-Ball Pool, Ludo, Puzzles, the central
- * "G" lounge and signage. Stations open information panels — no game is
- * playable yet. Static furniture is merged per material (StaticBatch).
+ * Chess and International Draughts terraces, covered Pool deck, Ludo, Grooveli
+ * Movers, the central "G" lounge and signage. Stations open information panels
+ * whose status comes from the games service; play happens on the web Games Hub.
+ * Static furniture is merged per material (StaticBatch).
  */
 export function GamesZone({ night, reducedMotion, nearbyId, onGame }: { night: boolean; reducedMotion: boolean; nearbyId: string | null; onGame: (id: GameStationId) => void }) {
   const G = gamesMaterials();
@@ -179,7 +180,7 @@ export function GamesZone({ night, reducedMotion, nearbyId, onGame }: { night: b
         <StandScreen G={G} material={signMaterial(playConnectTexture())} w={1.6} h={1.15} y={0.9} />
       </group>
 
-      {/* ---- Chess terrace: pergola, giant knight, tournaments screen */}
+      {/* ---- Chess terrace: pergola, giant knight, terrace screen */}
       <Station id="chess" nearbyId={nearbyId} onGame={onGame}>
           {deck('chess')}
           {CHESS_TABLES.map(([x, z], i) => (
@@ -201,7 +202,7 @@ export function GamesZone({ night, reducedMotion, nearbyId, onGame }: { night: b
           </group>
       </Station>
 
-      {/* ---- Checkers terrace */}
+      {/* ---- International Draughts terrace */}
       <Station id="checkers" nearbyId={nearbyId} onGame={onGame}>
           {deck('checkers')}
           {CHECKERS_TABLES.map(([x, z], i) => (
@@ -220,7 +221,7 @@ export function GamesZone({ night, reducedMotion, nearbyId, onGame }: { night: b
           </group>
       </Station>
 
-      {/* ---- Covered 8-Ball Pool */}
+      {/* ---- Covered Pool deck */}
       <Station id="pool" nearbyId={nearbyId} onGame={onGame}>
           {deck('pool')}
           <group position={[10.55, deckOf('pool').y, -4.8]}>
@@ -264,7 +265,7 @@ export function GamesZone({ night, reducedMotion, nearbyId, onGame }: { night: b
           </group>
       </Station>
 
-      {/* ---- Puzzles: challenge tables with holograms, console */}
+      {/* ---- Grooveli Movers: puzzle tables with holograms, console */}
       <Station id="puzzle" nearbyId={nearbyId} onGame={onGame}>
           {deck('puzzle')}
           {PUZZLE_TABLES.map(([x, z], i) => (

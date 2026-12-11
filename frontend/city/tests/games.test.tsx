@@ -18,7 +18,7 @@ import {
   displayAvailability,
   isPlayable,
 } from '../src/services/games';
-import { GamePanel, GamesHubPanel } from '../src/ui/GamesPanels';
+import { GamePanel, GamesHubPanel, gamesZoneSummary } from '../src/ui/GamesPanels';
 
 const PLAZA_BLOCK = blockBounds({ x: 1, z: 1 });
 const inside = (p: { x: number; z: number }, r: AABB, pad = 0) => p.x > r.minX - pad && p.x < r.maxX + pad && p.z > r.minZ - pad && p.z < r.maxZ + pad;
@@ -100,15 +100,19 @@ describe('games catalogue and service', () => {
     expect(await s.getSession('x')).toBeNull();
   });
 
-  it('validates the games API and never shows Play without a frontend game client', async () => {
+  it('validates the games API and never shows Play without a web game screen', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ games: [{ id: 'chess', availability: 'available' }, { id: 'ludo', availability: 'maintenance', message: 'Back soon' }, { id: 'bogus', availability: 'available' }] })));
     vi.stubGlobal('fetch', fetchMock);
     const listings = await new HttpGamesService('/api').listGames();
     vi.unstubAllGlobals();
     // the whole payload is rejected (unknown id) → everything stays "coming soon"
     expect(listings.every((l) => l.availability === 'coming-soon')).toBe(true);
-    expect(isPlayable({ id: 'chess', availability: 'available' })).toBe(false);
-    expect(displayAvailability({ id: 'chess', availability: 'available' })).toBe('coming-soon');
+    // G06: Chess, Draughts, Ludo and Grooveli Movers have web gameplay screens; Pool has none.
+    expect(isPlayable({ id: 'chess', availability: 'available' })).toBe(true);
+    expect(isPlayable({ id: 'chess', availability: 'coming-soon' })).toBe(false);
+    expect(isPlayable({ id: 'pool', availability: 'available' })).toBe(false);
+    expect(displayAvailability({ id: 'pool', availability: 'available' })).toBe('coming-soon');
+    expect(displayAvailability({ id: 'chess', availability: 'available' })).toBe('available');
     expect(displayAvailability({ id: 'ludo', availability: 'maintenance' })).toBe('maintenance');
   });
 });
@@ -138,8 +142,112 @@ describe('games panels', () => {
     expect(screen.getByText(/simulated decoration/)).toBeInTheDocument();
     expect(screen.getByText(/Wagering of any kind is not part of Grooveli Games/)).toBeInTheDocument();
     expect(screen.queryAllByRole('button').some((b) => /\b(bet|wager|stake)\b/i.test(b.textContent ?? ''))).toBe(false);
-    await userEvent.click(screen.getByRole('button', { name: /^8-Ball Pool/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Pool/ }));
     expect(onSelect).toHaveBeenCalledWith('pool');
+  });
+
+  it('mock mode says playable games need the live games service and offers no Play', () => {
+    const { unmount } = render(<GamePanel id="chess" listing={{ id: 'chess', availability: 'coming-soon' }} status="mock" onClose={() => {}} onAllGames={() => {}} />);
+    const panel = screen.getByRole('dialog', { name: 'Chess' });
+    expect(within(panel).getByText(/Playable games need the live Grooveli Games service/)).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: /Play/ })).toBeDisabled();
+    unmount();
+    render(<GamesHubPanel listings={GAME_IDS.map((id) => ({ id, availability: 'coming-soon' as const }))} status="mock" onSelect={() => {}} onClose={() => {}} />);
+    expect(screen.getByText(/Playable games need the live Grooveli Games service/)).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Coming soon/ })).toHaveLength(5);
+    expect(screen.queryByText(/reward|achievement|leaderboard|ranking|difficulty|computer opponent/i)).toBeNull();
+  });
+});
+
+describe('Games Zone → web Games Hub (G06)', () => {
+  const WEB = 'http://localhost:3000';
+
+  it('an available game links to its web page with the plaza as return context; nothing is started in the city', () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    render(<GamePanel id="ludo" listing={{ id: 'ludo', availability: 'available' }} onClose={() => {}} onAllGames={() => {}} />);
+    const panel = screen.getByRole('dialog', { name: 'Ludo' });
+    expect(within(panel).getByText('Available')).toBeInTheDocument();
+    const play = within(panel).getByRole('link', { name: /Play Ludo on Grooveli web/ });
+    expect(play).toHaveAttribute('href', `${WEB}/games/ludo?from=city&district=plaza`);
+    expect(within(panel).getByRole('link', { name: /Your games and invitations/ })).toHaveAttribute('href', `${WEB}/games?from=city&district=plaza`);
+    expect(within(panel).queryByRole('button', { name: /Play/ })).toBeNull();
+    expect(within(panel).getByRole('status')).toHaveTextContent(/played on Grooveli web/);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it('uses the web slugs for every playable game and keeps Pool "Coming soon" even if switched on', () => {
+    for (const [id, slug] of [['chess', 'chess'], ['checkers', 'international-draughts'], ['puzzle', 'grooveli-movers']] as const) {
+      const { unmount } = render(<GamePanel id={id} listing={{ id, availability: 'available' }} onClose={() => {}} onAllGames={() => {}} />);
+      expect(screen.getByRole('link', { name: /^▶ Play/ })).toHaveAttribute('href', `${WEB}/games/${slug}?from=city&district=plaza`);
+      unmount();
+    }
+    render(<GamePanel id="pool" listing={{ id: 'pool', availability: 'available' }} onClose={() => {}} onAllGames={() => {}} />);
+    const pool = screen.getByRole('dialog', { name: 'Pool' });
+    expect(within(pool).getByText('Coming soon')).toBeInTheDocument();
+    expect(within(pool).getByRole('button', { name: /Play/ })).toBeDisabled();
+    expect(within(pool).queryByRole('link', { name: /Play/ })).toBeNull();
+  });
+
+  it('maintenance, an unconfirmed catalogue and demo mode never offer Play', () => {
+    for (const [listing, status] of [
+      [{ id: 'checkers' as const, availability: 'maintenance' as const, message: 'Back soon' }, 'ready'],
+      [{ id: 'checkers' as const, availability: 'available' as const }, 'loading'],
+      [{ id: 'checkers' as const, availability: 'available' as const }, 'error'],
+      [{ id: 'checkers' as const, availability: 'available' as const }, 'mock'],
+    ] as const) {
+      const { unmount } = render(<GamePanel id="checkers" listing={listing} status={status} onClose={() => {}} onAllGames={() => {}} />);
+      expect(screen.queryByRole('link', { name: /^▶ Play/ }), status).toBeNull();
+      expect(screen.getByRole('button', { name: /Play/ })).toBeDisabled();
+      unmount();
+    }
+  });
+
+  it('the hub panel links to the web Games Hub, invitations and history', () => {
+    render(<GamesHubPanel listings={GAME_IDS.map((id) => ({ id, availability: id === 'pool' ? ('coming-soon' as const) : ('available' as const) }))} onSelect={() => {}} onClose={() => {}} />);
+    expect(screen.getByRole('link', { name: /Open the Games Hub/ })).toHaveAttribute('href', `${WEB}/games?from=city&district=plaza`);
+    expect(screen.getByRole('link', { name: /Game invitations/ })).toHaveAttribute('href', `${WEB}/games/invitations?from=city&district=plaza`);
+    expect(screen.getByRole('link', { name: /Game history/ })).toHaveAttribute('href', `${WEB}/games/history?from=city&district=plaza`);
+    expect(screen.getAllByRole('button', { name: /: Available\./ })).toHaveLength(4);
+    expect(screen.getByRole('button', { name: /^Pool: Coming soon/ })).toBeInTheDocument();
+  });
+
+  it('a game invitation link is forwarded to the web with validated ids, without loading the 3D city', async () => {
+    const replace = vi.fn();
+    const original = window.location;
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...original, replace, search: '' } });
+    try {
+      render(<App search="?gameSession=sess_42&invite=inv-7" webgl />);
+      const link = screen.getByRole('link', { name: 'Continue to the invitation' });
+      expect(link).toHaveAttribute('href', `${WEB}/games/invitations?gameSession=sess_42&invite=inv-7&from=city`);
+      expect(replace).toHaveBeenCalledWith(`${WEB}/games/invitations?gameSession=sess_42&invite=inv-7&from=city`);
+      expect(screen.queryByTestId('canvas-stub')).toBeNull();
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: original });
+    }
+  });
+
+  it('an invalid invitation link is ignored and the city opens normally', async () => {
+    render(<App search={'?gameSession=' + encodeURIComponent('../../evil') + '&invite=x'} webgl />);
+    expect(await screen.findByTestId('canvas-stub')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Continue to the invitation' })).toBeNull();
+  });
+
+  it('the non-3D directory counts the games ready to play from the catalogue', () => {
+    expect(gamesZoneSummary(GAME_IDS.map((id) => ({ id, availability: 'available' as const })), 'ready')).toBe('4 games ready to play on Grooveli web');
+    expect(gamesZoneSummary(GAME_IDS.map((id) => ({ id, availability: 'coming-soon' as const })), 'ready')).toBe('games coming soon');
+    expect(gamesZoneSummary([], 'mock')).toBe('needs the live games service');
+  });
+});
+
+describe('Games Zone signage uses the current game names (G06.1)', () => {
+  it('names the stations International Draughts, Grooveli Movers and Pool', () => {
+    const label = (id: string) => GAME_STATIONS.find((s) => s.id === id)!.label;
+    expect(label('checkers')).toBe('International Draughts');
+    expect(label('puzzle')).toBe('Grooveli Movers');
+    expect(label('pool')).toBe('Pool');
+    for (const s of GAME_STATIONS) expect(s.label).not.toMatch(/Checkers|8-Ball|Puzzles/);
+    for (const id of GAME_IDS) if (id !== 'chess' && id !== 'ludo') expect(label(id)).toBe(GAME_CATALOGUE[id].title);
   });
 });
 
@@ -164,6 +272,9 @@ describe('Games Hub in the city', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Menu' }));
     const map = screen.getByRole('dialog', { name: 'Menu' });
     const games = within(map).getByRole('button', { name: /^Grooveli Games Hub, Grooveli Plaza/ });
+    // Current game names; the status comes from the games catalogue (none confirmed here), never a fixed "coming soon".
+    expect(games).toHaveAccessibleName(/Chess, International Draughts, Ludo, Grooveli Movers and Pool — /);
+    expect(games.getAttribute('aria-label')).not.toMatch(/Checkers|8-Ball|Puzzles/);
     games.focus();
     await userEvent.keyboard('{Enter}');
     await userEvent.click(within(map).getByRole('button', { name: 'Games Hub details' }));

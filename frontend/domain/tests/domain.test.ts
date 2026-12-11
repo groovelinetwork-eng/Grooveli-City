@@ -192,6 +192,19 @@ describe('navigation', () => {
     expect(intentToPath({ type: 'openMessages' })).toBe('/social/messages');
     expect(intentToPath({ type: 'openAccount' })).toBe('/account');
   });
+  it('maps Games Hub intents (G06) and validates invitation-link ids', () => {
+    expect(intentToPath({ type: 'openGames' })).toBe('/games');
+    expect(intentToPath({ type: 'openGame', gameId: 'checkers' })).toBe('/games/international-draughts');
+    expect(intentToPath({ type: 'openGame', gameId: 'puzzle' })).toBe('/games/grooveli-movers');
+    expect(intentToPath({ type: 'openGameHistory' })).toBe('/games/history');
+    expect(intentToPath({ type: 'openGameInvitations' })).toBe('/games/invitations');
+    expect(intentToPath({ type: 'openGameInvitations', sessionId: 'sess_1', inviteId: 'inv-2' })).toBe('/games/invitations?gameSession=sess_1&invite=inv-2');
+    expect(intentToPath({ type: 'openGameInvitations', sessionId: 'sess_1', inviteId: null })).toBe('/games/invitations?gameSession=sess_1');
+    expect(() => intentToPath({ type: 'openGameInvitations', sessionId: '../admin' })).toThrow();
+    expect(() => intentToPath({ type: 'openGameInvitations', sessionId: 's', inviteId: 'a b' })).toThrow();
+    expect(() => intentToPath({ type: 'openGame', gameId: 'constructor' as never })).toThrow();
+    expect(buildWebUrl('https://web.example', { type: 'openGame', gameId: 'ludo' }, { district: 'plaza' })).toBe('https://web.example/games/ludo?from=city&district=plaza');
+  });
   it('rejects unknown organisation areas', () => {
     expect(() => intentToPath({ type: 'openOrgArea', organizationId: 'kestrel-systems', area: '../admin' as never })).toThrow();
     expect(() => intentToPath({ type: 'openOrgArea', organizationId: 'kestrel-systems', area: 'constructor' as never })).toThrow();

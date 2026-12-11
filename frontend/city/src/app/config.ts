@@ -24,6 +24,21 @@ export function safeExternalUrl(raw: string | null | undefined): string | null {
   }
 }
 
+/**
+ * Origin of the Grooveli web app, for business-workflow links and sign-in.
+ *  - `VITE_WEB_URL` when set to a valid absolute http(s) URL (no credentials);
+ *  - development (standalone city on :3001): the local web app, http://localhost:3000;
+ *  - production builds without it: the page's own origin. The deployed city is served by the web app
+ *    under /city/ (same origin), so links stay on the deployment instead of silently pointing at
+ *    localhost. A standalone production city on another origin must set VITE_WEB_URL.
+ */
+export function resolveWebUrl(raw: string | null | undefined, dev: boolean, origin: string | null | undefined): string {
+  const configured = safeExternalUrl(raw);
+  if (configured) return configured.replace(/\/$/, '');
+  if (dev) return 'http://localhost:3000';
+  return (origin ?? '').replace(/\/$/, '');
+}
+
 import { safeFeedUrl } from '../services/markets';
 
 const dataMode = mode();
@@ -32,7 +47,7 @@ const configuredMarketsFeedUrl = safeFeedUrl(import.meta.env.VITE_MARKETS_FEED_U
 
 export const cityConfig = {
   /** Canonical web app origin for business workflows. */
-  webUrl: (import.meta.env.VITE_WEB_URL ?? 'http://localhost:3000').replace(/\/$/, ''),
+  webUrl: resolveWebUrl(import.meta.env.VITE_WEB_URL, import.meta.env.DEV, typeof window === 'undefined' ? null : window.location.origin),
   dataMode,
   /** Browser API base. Default /api/v1: same origin (Next.js proxy when served under the web app, Vite proxy in standalone dev). */
   apiBaseUrl,

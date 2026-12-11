@@ -27,6 +27,8 @@ Both files are git-ignored. Never put test-account credentials in them; seed ver
 
 Previews and local builds default to `mock` when unset.
 
+**`VITE_WEB_URL` (city → web links).** When it is unset, development uses `http://localhost:3000`. Production builds use the page's own origin, because the deployed city is served by the web app under `/city/`. A production city therefore never silently links to localhost. A city deployed standalone on a different origin must set `VITE_WEB_URL` to the web app's https origin. Invalid values (not absolute http(s), or containing credentials) are ignored.
+
 ## Vercel (project root `frontend/web`, see `frontend/web/vercel.json`)
 
 The Vercel build compiles the city with the same environment, so set the `VITE_*` variables on the web project too.
@@ -99,6 +101,29 @@ Local equivalent: `pnpm --filter @grooveli/frontend-e2e build:api`, then `test:a
    - Before real traffic, the backend team should decide how to identify clients behind the trusted proxy.
    - One option is a proxy-set client-IP header that the backend trusts only from the proxy.
    - Owner: the backend team, before production API mode.
+   - Update (G02): the backend now trusts `x-grooveli-client-ip` only with a matching `x-grooveli-proxy-secret`, and signed-in requests are limited per user. The proxy supports this; see "Games and visitor-IP forwarding" below.
 3. **Cookie `Secure` on plain HTTP.** Browsers accept `Secure` cookies on `http://localhost` only. Use localhost or HTTPS for API-mode testing.
 4. **Cold starts** on the free tier (see above).
 5. **Seed data issues** BCR-01…07 (see `frontend/seed-preparation/BACKEND_CORRECTION_REQUESTS.md`) before any public API-mode use. BCR-07 is the shared test password.
+
+## Games and visitor-IP forwarding (G02)
+
+Full details: `frontend/docs/GAMES_FOUNDATION_REPORT.md`.
+
+**Visitor IP for signed-out rate limits (optional, server-only).** The proxy forwards the visitor IP only when both values are set. Otherwise it sends nothing extra.
+```
+PROXY_SHARED_SECRET=<the same value as on the backend; at least 32 characters; set in the host's encrypted settings>
+API_PROXY_CLIENT_IP_HEADER=x-real-ip      # Vercel sets this header; x-vercel-forwarded-for is also accepted
+```
+- Never put the secret in a `NEXT_PUBLIC_*` variable, in `.env.example` or in source control.
+- The proxy strips any `x-grooveli-client-ip` or `x-grooveli-proxy-secret` sent by a browser.
+- It reads the IP only from the configured platform header, and only a single valid IP address.
+- It sends the secret only to `API_PROXY_TARGET`, and never follows redirects.
+- Hosts other than Vercel must not set `API_PROXY_CLIENT_IP_HEADER` unless the host overwrites that header itself.
+
+**Games live channel (optional, public).**
+```
+NEXT_PUBLIC_GAMES_REALTIME_ORIGIN=wss://<backend host>    # origin only; unset = HTTP polling only
+```
+- The browser connects to the backend directly, because the proxy cannot carry WebSockets. Add the frontend origin to the backend's `CORS_ORIGINS`.
+- Decide on the 60-second abandonment rule before enabling it (see the report, section 10).

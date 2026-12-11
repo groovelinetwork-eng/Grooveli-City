@@ -100,10 +100,10 @@ export const GAMES_ZONE_SIGN = { x: 0, z: 11.85, width: 4.6 } as const;
 export const GAME_STATIONS: { id: GameStationId; label: string; position: { x: number; z: number } }[] = [
   { id: 'games-hub', label: 'Grooveli Games Hub', position: { x: 0, z: -0.9 } },
   { id: 'chess', label: 'Chess', position: { x: -14.9, z: -3.2 } },
-  { id: 'checkers', label: 'Checkers', position: { x: -14.9, z: 7.0 } },
-  { id: 'pool', label: '8-Ball Pool', position: { x: 6.4, z: -4.8 } },
+  { id: 'checkers', label: 'International Draughts', position: { x: -14.9, z: 7.0 } },
+  { id: 'pool', label: 'Pool', position: { x: 6.4, z: -4.8 } },
   { id: 'ludo', label: 'Ludo', position: { x: 6.4, z: 2.5 } },
-  { id: 'puzzle', label: 'Puzzles', position: { x: 6.4, z: 9.2 } },
+  { id: 'puzzle', label: 'Grooveli Movers', position: { x: 6.4, z: 9.2 } },
 ];
 
 function box(x: number, z: number, hw: number, hd: number): Footprint {

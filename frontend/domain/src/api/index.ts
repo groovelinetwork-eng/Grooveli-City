@@ -35,4 +35,7 @@ export * from './hr';
 export * from './payroll';
 export * from './engagement';
 export * from './social';
+export * from './games';
+export * from './games-sync';
+export * from './games-realtime';
 export type { OperationInfo } from './operation-info';

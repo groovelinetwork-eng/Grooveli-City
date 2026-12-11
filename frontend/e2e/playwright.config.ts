@@ -14,7 +14,7 @@ const reuse = !process.env.CI;
 export default defineConfig({
   testDir: './tests',
   // API-mode specs need the API-mode build; they run under playwright.api.config.ts.
-  testIgnore: ['**/api-auth*.spec.ts', '**/api-applications*.spec.ts', '**/api-profile*.spec.ts', '**/api-career*.spec.ts', '**/api-assistant*.spec.ts'],
+  testIgnore: ['**/api-auth*.spec.ts', '**/api-applications*.spec.ts', '**/api-profile*.spec.ts', '**/api-career*.spec.ts', '**/api-assistant*.spec.ts', '**/api-landing.spec.ts'],
   timeout: 90_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,

@@ -1254,6 +1254,7 @@ kbd {
 .game-status { padding: 10px 12px; border-radius: 10px; background: rgb(167 139 250 / 10%); border: 1px solid rgb(167 139 250 / 30%); }
 .game-status p { margin: 0; font-size: 0.9rem; }
 .game-panel .city-btn[disabled] { opacity: 0.55; cursor: not-allowed; }
+.games-hub-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
 .games-grid { list-style: none; margin: 12px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .game-card {
   display: grid;
@@ -1281,3 +1282,7 @@ kbd {
 .cm-games-hit { fill: transparent; }
 .cm-games:focus-visible .cm-icon-bg,
 .cm-games.is-active .cm-icon-bg { stroke: #8b5cf6; stroke-width: 0.6; }
+
+/* G06: forwarding a game invitation link to the web (no scene is loaded). */
+.city-forward { min-height: 100vh; display: grid; place-content: center; gap: 8px; text-align: center; padding: 24px; color: #e8edf8; background: #0c1430; }
+.city-forward a { color: #c4b5fd; }

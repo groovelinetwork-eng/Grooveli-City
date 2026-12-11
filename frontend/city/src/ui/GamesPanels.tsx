@@ -1,12 +1,15 @@
 import { useId, type ReactNode } from 'react';
 import type { GameId } from '../world/gamesZone';
+import { webHref } from '../app/settings';
 import { AVAILABILITY_LABEL, GAME_CATALOGUE, GAME_IDS, MODE_LABEL, displayAvailability, isPlayable, type GameAvailability, type GameListing } from '../services/games';
-import { Panel } from './Panel';
+import { Panel, WebLink } from './Panel';
 
 /**
- * Games Zone information panels. Games are not playable yet: panels describe
- * each game and show its real availability. There is deliberately no working
- * "Play" or "Join" action until a game and its backend exist.
+ * Games Zone panels: discovery and navigation only (G06). Each panel
+ * describes a game with the platform's real availability and links to the web
+ * Games Hub, where games are played, resumed and answered (invitations). The
+ * city starts, joins or invites nothing itself and loads no game board; links
+ * carry only the game id and the plaza as return context.
  */
 
 function players(id: GameId) {
@@ -18,7 +21,13 @@ export function AvailabilityBadge({ value }: { value: GameAvailability }) {
   return <span className={`game-badge is-${value}`}>{AVAILABILITY_LABEL[value]}</span>;
 }
 
-type CatalogueStatus = 'loading' | 'error' | 'ready';
+/** `mock`: demonstration data mode. Playable games need the live Grooveli Games service, so nothing can start. */
+export type CatalogueStatus = 'loading' | 'error' | 'ready' | 'mock';
+
+/** Web links from the Games Zone, with the plaza as the place to come back to. */
+export const gamesHubHref = () => webHref({ type: 'openGames' }, 'plaza');
+export const gameHref = (id: GameId) => webHref({ type: 'openGame', gameId: id }, 'plaza');
+const MOCK_NOTICE = 'Playable games need the live Grooveli Games service. This preview uses demonstration data, so no game, match or invitation can be started here.';
 
 function CatalogueBadge({ listing, status }: { listing: GameListing | undefined; status: CatalogueStatus }) {
   if (status === 'loading') return <span className="game-badge is-maintenance">Checking availability…</span>;
@@ -134,6 +143,7 @@ export function GameArt({ id, size = 'large' }: { id: GameId; size?: 'large' | '
 export function GamePanel({ id, listing, status: catalogueStatus = 'ready', onClose, onAllGames }: { id: GameId; listing: GameListing | undefined; status?: CatalogueStatus; onClose: () => void; onAllGames: () => void }) {
   const g = GAME_CATALOGUE[id];
   const status = displayAvailability(listing);
+  const enter = catalogueStatus === 'ready' && isPlayable(listing);
   return (
     <Panel title={g.title} subtitle={<CatalogueBadge listing={listing} status={catalogueStatus} />} onClose={onClose}>
       <div className="game-panel" style={{ ['--game-accent' as string]: g.accent }}>
@@ -146,32 +156,43 @@ export function GamePanel({ id, listing, status: catalogueStatus = 'ready', onCl
             <dd>{players(id)}</dd>
           </div>
           <div>
-            <dt>Planned ways to play</dt>
+            <dt>{id === 'pool' ? 'Planned ways to play' : 'Ways to play'}</dt>
             <dd>{g.plannedModes.map((m) => MODE_LABEL[m]).join(' · ')}</dd>
           </div>
         </dl>
         <div className="game-status" role="status">
           {catalogueStatus === 'loading' ? (
-            <p role="status">Checking whether {g.title} is available… No game can be launched before availability is confirmed.</p>
+            <p>Checking whether {g.title} is available… No game can be entered before availability is confirmed.</p>
           ) : catalogueStatus === 'error' ? (
-            <p role="status">The games service could not confirm availability. No game can be launched, and no session or match was created.</p>
+            <p>The games service could not confirm availability. No game can be entered, and no session or match was created.</p>
+          ) : catalogueStatus === 'mock' ? (
+            <p>{MOCK_NOTICE}</p>
+          ) : enter ? (
+            <p>
+              <strong>{g.title} is played on Grooveli web.</strong> Start a game, play with friends or carry on where you left off. Your games and results are
+              kept with your Grooveli account.
+            </p>
           ) : status === 'maintenance' ? (
             <p>
               <strong>{g.title} is temporarily unavailable.</strong> {listing?.message ?? 'Please check back later.'}
             </p>
           ) : (
             <p>
-              <strong>{g.title} isn&apos;t playable yet.</strong> The game, matches and invitations will open from this table once the Grooveli Games service is ready.
-              Nothing is recorded or matched in the meantime.
+              <strong>{g.title} isn&apos;t playable yet.</strong> {id === 'pool' ? 'Pool is coming soon.' : 'It will open here once the Grooveli Games service switches it on.'} Nothing
+              is recorded or matched in the meantime.
             </p>
           )}
         </div>
-        {/* Play stays unavailable until the game genuinely exists (services/games.ts isPlayable). */}
-        {isPlayable(listing) ? null : (
+        {enter ? (
+          <WebLink href={gameHref(id)} primary>
+            ▶ Play {g.title} on Grooveli web
+          </WebLink>
+        ) : (
           <button type="button" className="city-btn" aria-disabled="true" disabled>
-            ▶ Play — {AVAILABILITY_LABEL[status].toLowerCase()}
+            ▶ Play — {catalogueStatus === 'ready' ? AVAILABILITY_LABEL[status].toLowerCase() : catalogueStatus === 'mock' ? 'needs the live games service' : 'availability not confirmed'}
           </button>
         )}
+        <WebLink href={gamesHubHref()}>Your games and invitations</WebLink>
         <button type="button" className="city-btn" onClick={onAllGames}>
           🎮 All Grooveli games
         </button>
@@ -185,16 +206,27 @@ export function GamesHubPanel({ listings, status = 'ready', onSelect, onClose }:
   return (
     <Panel title="Grooveli Games Hub" subtitle="Play · Relax · Connect" onClose={onClose} wide>
       <p>
-        Take a break between career moves: board, table and puzzle games to play with colleagues and new connections. The Games Zone is open to explore — game
-        sessions are not available in this frontend.
+        Take a break between career moves: board, table and puzzle games to play on your own or with your connections. Pick a table to see a game; games are
+        played, resumed and shared on Grooveli web.
       </p>
-      {status !== 'ready' ? <p className="notice small" role="status">{status === 'loading' ? 'Checking game availability…' : 'The games service did not confirm availability.'}</p> : null}
+      {status === 'mock' ? (
+        <p className="notice small" role="status">{MOCK_NOTICE}</p>
+      ) : status !== 'ready' ? (
+        <p className="notice small" role="status">{status === 'loading' ? 'Checking game availability…' : 'The games service did not confirm availability.'}</p>
+      ) : null}
+      <div className="games-hub-links">
+        <WebLink href={gamesHubHref()} primary>
+          Open the Games Hub
+        </WebLink>
+        <WebLink href={webHref({ type: 'openGameInvitations' }, 'plaza')}>Game invitations</WebLink>
+        <WebLink href={webHref({ type: 'openGameHistory' }, 'plaza')}>Game history</WebLink>
+      </div>
       <ul className="games-grid">
         {GAME_IDS.map((id) => {
           const g = GAME_CATALOGUE[id];
           return (
             <li key={id}>
-              <button type="button" className="game-card" onClick={() => onSelect(id)} aria-label={`${g.title}: ${status === 'ready' ? AVAILABILITY_LABEL[displayAvailability(byId.get(id))] : status === 'loading' ? 'checking availability' : 'availability unavailable'}. ${g.tagline}. Show details.`}>
+              <button type="button" className="game-card" onClick={() => onSelect(id)} aria-label={`${g.title}: ${status === 'ready' || status === 'mock' ? AVAILABILITY_LABEL[displayAvailability(byId.get(id))] : status === 'loading' ? 'checking availability' : 'availability unavailable'}. ${g.tagline}. Show details.`}>
                 <GameArt id={id} size="small" />
                 <span className="game-card-title">{g.title}</span>
                 <span className="game-card-sub">
@@ -207,9 +239,18 @@ export function GamesHubPanel({ listings, status = 'ready', onSelect, onClose }:
         })}
       </ul>
       <p className="small muted">
-        No matches, scores or live players are shown here: the people sitting at the tables are simulated decoration, and no game data is collected. Wagering
-        of any kind is not part of Grooveli Games.
+        No matches, scores or live players are shown in the city: the people sitting at the tables are simulated decoration. Wagering of any kind is not part
+        of Grooveli Games.
       </p>
     </Panel>
   );
+}
+
+/** Short Games Zone line for the non-3D directory, from the platform's availability. */
+export function gamesZoneSummary(listings: GameListing[], status: CatalogueStatus): string {
+  if (status === 'error') return 'availability unavailable';
+  if (status === 'loading') return 'checking availability';
+  if (status === 'mock') return 'needs the live games service';
+  const n = listings.filter((l) => isPlayable(l)).length;
+  return n ? `${n} ${n === 1 ? 'game' : 'games'} ready to play on Grooveli web` : 'games coming soon';
 }

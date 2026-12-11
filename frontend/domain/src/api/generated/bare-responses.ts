@@ -8,9 +8,18 @@ export const BARE_RESPONSE_OPERATIONS: ReadonlySet<string> = new Set([
   "POST /games/{gameId}/sessions",
   "POST /games/{gameId}/matchmaking",
   "POST /games/sessions/{sessionId}/invitations",
+  "GET /games/invitations",
+  "POST /games/invitations/{inviteId}/decline",
+  "GET /games/sessions",
+  "POST /games/sessions/{sessionId}/leave",
   "POST /games/sessions/{sessionId}/join",
   "GET /games/sessions/{sessionId}",
-  "GET /games/sessions/{sessionId}/result"
+  "GET /games/sessions/{sessionId}/result",
+  "GET /games/sessions/{sessionId}/moves",
+  "POST /games/sessions/{sessionId}/moves",
+  "POST /games/sessions/{sessionId}/start",
+  "POST /games/sessions/{sessionId}/resign",
+  "POST /games/sessions/{sessionId}/draw"
 ]);
 
 export const EMPTY_RESPONSE_OPERATIONS: ReadonlySet<string> = new Set([]);

@@ -4,6 +4,7 @@
  * dashboard. No network access, credentials or live writes.
  */
 import { expect, test, type Route } from '@playwright/test';
+import { expectDialogCentred } from './support/dialog-centring';
 import { JOBS } from '../../domain/src/fixtures/jobs';
 import { ORGANIZATIONS } from '../../domain/src/fixtures/orgs';
 
@@ -66,6 +67,7 @@ test('candidate discovers a job, applies once, and tracks it', async ({ page, co
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel(/Cover note/)).toHaveValue(new RegExp(job.title));
+  await expectDialogCentred(page, dialog, `dialog-applications-apply-${test.info().project.name}`); // G04 global dialog centring
   await dialog.getByRole('button', { name: 'Review' }).click();
   await expect(dialog.getByText(/CV on file: ada-cv\.pdf/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Confirm & submit' }).dblclick();

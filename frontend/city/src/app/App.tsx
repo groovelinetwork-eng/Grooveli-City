@@ -1,5 +1,6 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
 import { DISTRICTS, getDistrict, type DistrictId, type PresenceProjection } from '@grooveli/frontend-domain/public';
+import { parseGameInviteLink } from '@grooveli/frontend-domain/api';
 import { canUseWebGL } from './webgl';
 import { cityConfig } from './config';
 import { CITY_API_MODE } from './liveData';
@@ -23,7 +24,7 @@ import { useTouchControls } from './touchControls';
 import { enterInfo, leaveInfo, useSceneTransition } from './sceneTransition';
 import { preloadTargetAt } from './preloadTarget';
 import { SceneTransition } from '../ui/SceneTransition';
-import { GamePanel, GamesHubPanel } from '../ui/GamesPanels';
+import { GamePanel, GamesHubPanel, gamesZoneSummary } from '../ui/GamesPanels';
 import { MOCK_GAME_LISTINGS } from './useGames';
 import type { GameListing } from '../services/games';
 import type { GameId, GameStationId } from '../world/gamesZone';
@@ -85,8 +86,32 @@ interface CityAppProps {
   webgl?: boolean;
 }
 
+/**
+ * Game invitation notifications link to /city?gameSession=…&invite=… . They are
+ * answered on the web (explicit Accept/Decline there), so the city forwards
+ * the validated ids straight away and never loads the 3D scene, fetches the
+ * session or joins anything. The web app also redirects these links itself;
+ * this covers the city opened directly (e.g. standalone on :3001).
+ */
+function GameInviteForward({ link }: { link: { sessionId: string; inviteId: string | null } }) {
+  const href = webHref({ type: 'openGameInvitations', sessionId: link.sessionId, inviteId: link.inviteId });
+  useEffect(() => {
+    window.location.replace(href);
+  }, [href]);
+  return (
+    <main className="city-forward" role="status">
+      <p>Opening your game invitation on Grooveli web…</p>
+      <p>
+        <a href={href}>Continue to the invitation</a>
+      </p>
+    </main>
+  );
+}
+
 /** Each data mode owns a separate provider boundary. */
 export function App(props: CityAppProps) {
+  const [inviteLink] = useState(() => parseGameInviteLink(props.search ?? window.location.search));
+  if (inviteLink) return <GameInviteForward link={inviteLink} />;
   return CITY_API_MODE ? (
     <CityQueryProvider>
       <ApiCityApp {...props} />
@@ -110,7 +135,7 @@ function MockCityApp(props: CityAppProps) {
   const bridge = useMemo(() => readBridge(typeof localStorage !== 'undefined' ? localStorage : null), []);
   const identity = useMemo(() => resolveIdentity(search, bridge), [search, bridge]);
   const data = useMemo(() => buildWorldData(bridge), [bridge]);
-  return <CityExperience search={search} webgl={webgl} launch={launch} identity={identity} data={data} games={{ listings: MOCK_GAME_LISTINGS, status: 'ready' }} />;
+  return <CityExperience search={search} webgl={webgl} launch={launch} identity={identity} data={data} games={{ listings: MOCK_GAME_LISTINGS, status: 'mock' }} />;
 }
 
 /** API mode uses only domain queries; failures remain visible and never fall back to fixtures. */
@@ -145,7 +170,7 @@ function CityExperience({
   launch: ReturnType<typeof parseLaunchParams>;
   identity: ReturnType<typeof resolveIdentity>;
   data: WorldData;
-  games: { listings: GameListing[]; status: 'loading' | 'error' | 'ready' };
+  games: { listings: GameListing[]; status: 'loading' | 'error' | 'ready' | 'mock' };
 }) {
   const placedBuildings = useMemo(() => buildingsForWorld(data), [data]);
   const cityBuildings = useMemo(() => [...placedBuildings, ...DECOR_PLACED], [placedBuildings]);
@@ -621,7 +646,7 @@ function CityExperience({
         {overlay?.kind === 'help' ? <HelpPanel onClose={() => setOverlay(null)} /> : null}
         {overlay?.kind === 'map' && !interior ? (
           <Panel title="City map" subtitle={district ? `You are in ${getDistrict(district).name}` : 'Grooveli City'} onClose={() => setOverlay(null)} wide>
-            <CityMap variant="full" pos={pos} currentDistrict={district} buildings={cityBuildings} onTravel={travel} onOpenBuilding={openBuildingFromMap} onOpenGames={() => openGame('games-hub')} />
+            <CityMap variant="full" pos={pos} currentDistrict={district} buildings={cityBuildings} onTravel={travel} onOpenBuilding={openBuildingFromMap} onOpenGames={() => openGame('games-hub')} gamesStatus={gamesZoneSummary(gameListings, games.status)} />
           </Panel>
         ) : null}
         {overlay?.kind === 'markets' ? <MarketsPanel feed={marketFeed} onClose={() => setOverlay(null)} /> : null}
@@ -642,7 +667,7 @@ function CityExperience({
               interior ? (
                 <p className="small muted">Leave the building to use the map.</p>
               ) : (
-                <CityMap pos={pos} currentDistrict={district} buildings={cityBuildings} onTravel={travel} onOpenBuilding={openBuildingFromMap} onOpenGames={() => openGame('games-hub')} onExpand={() => setOverlay({ kind: 'map' })} />
+                <CityMap pos={pos} currentDistrict={district} buildings={cityBuildings} onTravel={travel} onOpenBuilding={openBuildingFromMap} onOpenGames={() => openGame('games-hub')} gamesStatus={gamesZoneSummary(gameListings, games.status)} onExpand={() => setOverlay({ kind: 'map' })} />
               )
             }
           />

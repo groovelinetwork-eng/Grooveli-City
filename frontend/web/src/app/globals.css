@@ -569,6 +569,12 @@ dialog.dialog {
   color: var(--g-text);
   box-shadow: 0 20px 60px rgb(0 0 0 / 35%);
 }
+/* The `* { margin: 0 }` reset above also removes the browser's `margin: auto`
+   that centres a modal dialog in the viewport; give it back to modal dialogs
+   only (a non-modal <dialog open> keeps its normal flow position). */
+dialog:modal {
+  margin: auto;
+}
 dialog.dialog::backdrop {
   background: rgb(7 13 31 / 55%);
 }
@@ -819,62 +825,180 @@ details.chart-data summary {
 }
 
 /* Public site */
+/* Shared site header. Its height never depends on the session: below 1200px it is one fixed-height
+   bar (brand · Enter the city · menu button) and the links and account actions live in the menu;
+   from 1200px the account actions sit in a fixed-width slot, so "Sign in · Get started", "My Grooveli"
+   and the pending state all occupy the same space (G06.2: the old wrapping row shifted signed-in
+   pages on phones by ≈0.16 CLS once the session was known). */
 .site-header {
+  position: relative;
+  z-index: 30;
   background: var(--g-navy-950);
   color: #fff;
 }
-.site-header .container {
+.site-header-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  padding-block: 12px;
-  flex-wrap: wrap;
+  height: 60px;
 }
 .site-header a {
   color: #dbe4ff;
   text-decoration: none;
   font-weight: 500;
 }
-.site-header nav {
-  display: flex;
-  gap: 18px;
-  flex-wrap: wrap;
-  align-items: center;
-}
 .site-header a[aria-current='page'] {
   color: var(--g-cyan-400);
 }
-/* Phones: the six section links become one scrollable row under the brand instead of wrapping into
-   three or four lines above the page. Padding keeps focus outlines inside the scroll box. */
-@media (max-width: 720px) {
-  .site-header .container {
-    row-gap: 6px;
-    padding-block: 10px 6px;
+.site-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex: none;
+}
+.site-header .btn {
+  min-height: 40px;
+  padding-inline: 12px;
+  white-space: nowrap;
+}
+.site-header .site-enter-city {
+  --bg: transparent;
+  --fg: #fff;
+  --bd: rgb(219 228 255 / 55%);
+  color: #fff;
+}
+.site-header .site-enter-city:hover {
+  --bd: var(--g-cyan-400);
+}
+.site-header .site-signin {
+  color: #fff;
+}
+.site-header .site-signin:hover {
+  --bg: rgb(255 255 255 / 10%);
+}
+.site-account {
+  display: none;
+}
+.site-account-pending {
+  color: #c7d2fe;
+  font-size: 0.9rem;
+}
+.site-menu-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: var(--g-radius-sm);
+  border: 1px solid rgb(219 228 255 / 35%);
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+.site-menu-toggle:hover,
+.site-menu-toggle[aria-expanded='true'] {
+  background: rgb(255 255 255 / 10%);
+}
+/* Compact layout: the navigation is a panel under the bar, laid over the page (it never pushes content). */
+.site-nav {
+  display: none;
+}
+.site-nav[data-open='true'] {
+  display: block;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  max-height: calc(100svh - 60px);
+  overflow-y: auto;
+  padding: 8px 16px 20px;
+  background: #0b1226;
+  border-top: 1px solid rgb(219 228 255 / 14%);
+  box-shadow: 0 18px 40px rgb(2 6 23 / 55%);
+}
+.site-nav-links {
+  list-style: none;
+  padding: 0;
+  margin: 0 auto;
+  max-width: 1180px;
+}
+.site-nav[data-open='true'] .site-nav-links a {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding-inline: 4px;
+  font-size: 1.02rem;
+  border-bottom: 1px solid rgb(219 228 255 / 10%);
+}
+.site-nav-account {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  max-width: 1180px;
+  margin: 16px auto 0;
+}
+.site-nav-account .btn {
+  flex: 1 1 140px;
+  min-height: 44px;
+}
+@media (max-width: 359px) {
+  .site-header-bar {
+    gap: 8px;
   }
-  .site-header nav {
-    order: 3;
-    flex: 1 0 100%;
-    flex-wrap: nowrap;
-    gap: 18px;
-    overflow-x: auto;
-    /* End padding = fade width, so the last link can scroll fully clear of the fade; scroll-padding
-       makes keyboard focus bring each link fully into view rather than leaving it under the fade. */
-    padding: 5px 33px 5px 5px;
-    margin-inline: -5px;
-    scroll-padding-inline: 5px 33px;
-    font-size: 0.9rem;
-    white-space: nowrap;
-    scrollbar-width: none;
-    /* Fade at the right edge hints that more sections scroll into view. */
-    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  .site-header .logo {
+    font-size: 1.05rem;
   }
-  .site-header nav::-webkit-scrollbar {
+  .site-header .site-enter-city {
+    padding-inline: 9px;
+  }
+}
+@media (min-width: 1200px) {
+  .site-header-bar {
+    height: 64px;
+    gap: 20px;
+  }
+  .site-nav,
+  .site-nav[data-open='true'] {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    position: static;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    max-height: none;
+    overflow: visible;
+  }
+  .site-nav-links {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex: 1;
+    margin: 0;
+    max-width: none;
+  }
+  /* How it works and Help sit apart, next to the actions. */
+  .site-nav-links > li:not(.site-nav-support) + .site-nav-support {
+    margin-left: auto;
+  }
+  .site-nav-account,
+  .site-menu-toggle {
     display: none;
   }
-  /* While a link inside has keyboard focus, show every link at full contrast. */
-  .site-header nav:has(:focus-visible) {
-    mask-image: none;
+  /* Fixed width: room for "Sign in · Get started"; "My Grooveli" and the pending state use the same box. */
+  .site-account {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+    width: 178px;
+  }
+  /* Signed in: the single workspace button fills the slot (no gap after Enter the city). */
+  .site-account > .btn:only-child {
+    width: 100%;
   }
 }
 .logo {
@@ -896,56 +1020,12 @@ details.chart-data summary {
   color: #fff;
   font-weight: 800;
 }
-.hero {
-  background:
-    radial-gradient(1200px 400px at 80% -10%, rgb(34 211 238 / 25%), transparent),
-    linear-gradient(160deg, var(--g-navy-950), var(--g-navy-800) 60%, #2a1a6e);
-  color: #fff;
-  padding: 64px 0 72px;
-}
-.hero h1 {
-  font-size: clamp(2rem, 5vw, 3.2rem);
-}
-.hero p {
-  color: #c7d2fe;
-  font-size: 1.1rem;
-  max-width: 560px;
-}
-/* Hero with a city screenshot: copy and image side by side from 960px, stacked (copy first) below. */
-.hero-layout {
-  display: grid;
-  gap: 36px;
-  align-items: center;
-}
-@media (min-width: 960px) {
-  .hero-layout {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
-    gap: 48px;
-  }
-}
-.hero-visual {
-  width: 100%;
-  max-width: 560px;
-}
-.hero-visual img {
-  width: 100%;
-  height: auto;
-  border-radius: var(--g-radius-lg);
-  border: 1px solid rgb(79 224 245 / 28%);
-  box-shadow: 0 18px 44px rgb(2 8 23 / 45%);
-  background: var(--g-navy-800);
-}
-.hero-visual figcaption {
-  margin-top: 8px;
-  font-size: 0.8rem;
-  color: #c7d2fe;
-}
 /* Pages that render client-side (search-param listings, sign-in) arrive after the first paint.
    Keeping the footer below the fold until then avoids a visible layout shift (CLS).
-   56px is the smallest site-header height; svh does not change as mobile browser bars move. */
+   60px is the compact site-header height; svh does not change as mobile browser bars move. */
 .site-main {
-  min-height: calc(100vh - 56px);
-  min-height: calc(100svh - 56px);
+  min-height: calc(100vh - 60px);
+  min-height: calc(100svh - 60px);
 }
 .site-footer {
   border-top: 1px solid var(--g-border);

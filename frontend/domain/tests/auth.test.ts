@@ -309,6 +309,8 @@ describe('access model', () => {
     expect(safeReturnPath('/app/jobs?district=tech')).toBe('/app/jobs?district=tech');
     expect(safeReturnPath('/city/?district=plaza')).toBe('/city/?district=plaza');
     expect(safeReturnPath('/org/payroll?token=abc&x=1')).toBe('/org/payroll?x=1');
+    expect(safeReturnPath('/games/invitations?gameSession=s1&invite=i1')).toBe('/games/invitations?gameSession=s1&invite=i1'); // G06 sign-in return
+    expect(safeReturnPath('/gamesx')).toBeNull();
     for (const bad of ['https://evil.test', '//evil.test/app', '/\\evil.test', '/app\\..\\x', 'javascript:alert(1)', '/login', '/reset-password?token=x', '/admin', '', '/app\u0000', '/%2F%2Fevil.test']) {
       expect(safeReturnPath(bad), bad).toBeNull();
     }
