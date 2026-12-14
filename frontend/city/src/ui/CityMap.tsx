@@ -19,6 +19,8 @@ export interface CityMapProps {
   onExpand?: () => void;
   /** Opens the Games Hub panel (Games Zone landmark). */
   onOpenGames?: () => void;
+  /** Games availability line from the games service (gamesZoneSummary); omitted = no status shown. */
+  gamesStatus?: string;
   buildings?: PlacedBuilding[];
 }
 
@@ -42,7 +44,8 @@ function roofShade(h: number, landmark: boolean) {
   return `hsl(215 ${landmark ? 18 : 12}% ${l}%)`;
 }
 
-export function CityMap({ pos, currentDistrict, variant = 'compact', onTravel, onOpenBuilding, onExpand, onOpenGames, buildings }: CityMapProps) {
+export function CityMap({ pos, currentDistrict, variant = 'compact', onTravel, onOpenBuilding, onExpand, onOpenGames, gamesStatus, buildings }: CityMapProps) {
+  const gamesLine = `Chess, International Draughts, Ludo, Grooveli Movers and Pool${gamesStatus ? ` — ${gamesStatus}` : ''}`;
   const m = useMemo(() => cityMapModel(buildings), [buildings]);
   const full = variant === 'full';
   const world: View = useMemo(() => {
@@ -351,7 +354,7 @@ export function CityMap({ pos, currentDistrict, variant = 'compact', onTravel, o
             role="button"
             tabIndex={0}
             className={`cm-games${active?.type === 'games' ? ' is-active' : ''}`}
-            aria-label={`${m.games.name}, Grooveli Plaza: Chess, Checkers, Ludo, 8-Ball Pool and Puzzles, coming soon. Show details.`}
+            aria-label={`${m.games.name}, Grooveli Plaza: ${gamesLine}. Show details.`}
             onPointerEnter={(e: ReactPointerEvent) => e.pointerType === 'mouse' && setHover({ type: 'games' })}
             onFocus={() => setHover({ type: 'games' })}
             onBlur={() => setHover(null)}
@@ -410,7 +413,7 @@ export function CityMap({ pos, currentDistrict, variant = 'compact', onTravel, o
             <p className="cm-card-title">
               <span aria-hidden="true">🎮</span> {m.games.name}
             </p>
-            <p className="small">On Grooveli Plaza · Chess, Checkers, Ludo, 8-Ball Pool and Puzzles — coming soon.</p>
+            <p className="small">On Grooveli Plaza · {gamesLine}.</p>
             {selected?.type === 'games' ? (
               <div className="row-btns">
                 {onOpenGames ? (

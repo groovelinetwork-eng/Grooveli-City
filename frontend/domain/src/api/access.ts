@@ -81,7 +81,7 @@ export function decideRoute(requirement: RouteRequirement, session: SessionState
 }
 
 // ── Safe return destinations (open-redirect prevention) ──────────────────
-const RETURN_PREFIXES = ['/app', '/org', '/onboarding', '/account', '/select-organization', '/opportunities', '/companies', '/social', '/city-directory', '/city', '/dashboard'];
+const RETURN_PREFIXES = ['/app', '/org', '/onboarding', '/account', '/select-organization', '/opportunities', '/companies', '/social', '/city-directory', '/city', '/dashboard', '/games'];
 /** Query keys that must never travel through a return link (tokens, credentials). */
 const SENSITIVE_PARAMS = ['token', 'password', 'code', 'session', 'next'];
 const BASE = 'https://return.grooveli.invalid';

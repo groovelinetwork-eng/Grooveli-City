@@ -58,7 +58,8 @@ afterEach(() => {
 // ── generated contract ───────────────────────────────────────────────────
 describe('generated contract', () => {
   it('catalogues every documented operation once', () => {
-    expect(OPERATIONS.length).toBe(205);
+    // 215 since the games backend (6eafbcd): + session discovery, invitations list/decline, leave, realtime tickets.
+    expect(OPERATIONS.length).toBe(215);
     const keys = new Set(OPERATIONS.map((o) => `${o.method} ${o.path}`));
     expect(keys.size).toBe(OPERATIONS.length);
   });

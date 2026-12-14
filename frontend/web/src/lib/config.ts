@@ -3,9 +3,21 @@
  * place secrets in NEXT_PUBLIC_* variables. The backend origin used by the
  * same-origin proxy (API_PROXY_TARGET) is server-only and is not read here.
  */
-import { DEFAULT_TIMEOUT_MS, effectiveCvLimit, effectiveHrDocLimit, normaliseBaseUrl, parseDataMode, parsePositiveInt, type DataMode } from '@grooveli/frontend-domain/api';
+import { DEFAULT_TIMEOUT_MS, effectiveCvLimit, effectiveHrDocLimit, normaliseBaseUrl, parseDataMode, parsePositiveInt, parseRealtimeOrigin, type DataMode } from '@grooveli/frontend-domain/api';
 
 export type { DataMode };
+
+/**
+ * Games live channel origin (NEXT_PUBLIC_GAMES_REALTIME_ORIGIN): the backend's
+ * wss:// origin, which must list this site in its CORS_ORIGINS. Unset → the live
+ * channel is off and games use HTTP polling only. An invalid value also turns it
+ * off (reported as `error`) rather than breaking the app.
+ */
+function gamesRealtimeConfig(): { origin: string | null; error: string | null } {
+  const parsed = parseRealtimeOrigin(process.env.NEXT_PUBLIC_GAMES_REALTIME_ORIGIN, { production: process.env.NODE_ENV === 'production' });
+  if (!parsed) return { origin: null, error: null };
+  return parsed.ok ? { origin: parsed.origin, error: null } : { origin: null, error: `NEXT_PUBLIC_GAMES_REALTIME_ORIGIN: ${parsed.reason}` };
+}
 
 export const config = {
   /** mock = synthetic fixtures; api = real backend for integrated features. Production deployments must set it (next.config.mjs). */
@@ -23,4 +35,6 @@ export const config = {
   mockLatencyMs: process.env.NODE_ENV === 'test' ? 0 : 250,
   /** Dev-only integration harness at /dev/integration (never on in production unless explicitly enabled). */
   integrationHarness: process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_ENABLE_INTEGRATION_HARNESS === 'true',
+  /** Games live channel; null origin = HTTP polling only (the default). */
+  gamesRealtime: gamesRealtimeConfig(),
 } as const;

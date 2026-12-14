@@ -9,7 +9,7 @@ import type { PlacedBuilding } from '../world/layout';
 import { DistrictPanel, OrganizationPanel, StationPanel, hqFor } from './panels';
 import { ApiOrganizationPanel, ApiStationPanel } from './ApiPanels';
 import { SimTag } from './Panel';
-import { GamePanel, GamesHubPanel } from './GamesPanels';
+import { GamePanel, GamesHubPanel, gamesZoneSummary } from './GamesPanels';
 import type { GameListing } from '../services/games';
 import type { GameId } from '../world/gamesZone';
 
@@ -30,7 +30,7 @@ export function Directory({
 }: {
   identity: CityIdentity;
   data: WorldData;
-  gameData: { listings: GameListing[]; status: 'loading' | 'error' | 'ready' };
+  gameData: { listings: GameListing[]; status: 'loading' | 'error' | 'ready' | 'mock' };
   buildings: PlacedBuilding[];
   reason: string;
   initialDistrict: DistrictId | null;
@@ -168,7 +168,7 @@ export function Directory({
               />
               {district === 'plaza' ? (
                 <button type="button" className="city-btn" onClick={() => setSelectedGame('hub')} style={{ borderLeft: '4px solid #a78bfa' }}>
-                  🎮 Grooveli Games Hub <span className="muted small">— {gameStatus === 'error' ? 'availability unavailable' : gameStatus === 'loading' ? 'checking availability' : '5 games coming soon'}</span>
+                  🎮 Grooveli Games Hub <span className="muted small">— {gamesZoneSummary(gameData.listings, gameStatus)}</span>
                 </button>
               ) : null}
             </>

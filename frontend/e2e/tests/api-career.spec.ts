@@ -4,6 +4,7 @@
  * course module, then see the dashboard and achievements. No live writes.
  */
 import { expect, test, type Route } from '@playwright/test';
+import { expectDialogCentred } from './support/dialog-centring';
 
 const body = (data: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(status < 400 ? { success: true, data, message: 'OK' } : data) });
 
@@ -66,6 +67,7 @@ test('candidate progresses through missions, a challenge and a course', async ({
   await page.getByRole('tab', { name: 'Skill challenges' }).click();
   await page.getByRole('button', { name: 'Start' }).click();
   const dialog = page.getByRole('dialog');
+  await expectDialogCentred(page, dialog, `dialog-career-challenge-${test.info().project.name}`); // G04 global dialog centring
   await dialog.getByLabel('WHERE').check();
   await dialog.getByRole('button', { name: 'Submit answers' }).click();
   await expect(dialog.getByText('Score: 1/1')).toBeVisible();

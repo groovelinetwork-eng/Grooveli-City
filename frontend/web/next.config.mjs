@@ -29,6 +29,15 @@ const nextConfig = {
   // Monorepo root (pnpm workspace) for output file tracing.
   outputFileTracingRoot: join(dirname(fileURLToPath(import.meta.url)), '../..'),
 
+  // Game invitation notifications link to /city?gameSession=…&invite=… (backend
+  // games.service.ts). Answering an invitation doesn't need the 3D city, so the
+  // web app sends those links straight to its invitations page; the query is
+  // carried over unchanged and validated there. The destination is fixed (no
+  // open redirect). The city app forwards the same links if it is opened directly.
+  async redirects() {
+    return ['/city', '/city/'].map((source) => ({ source, has: [{ type: 'query', key: 'gameSession' }], destination: '/games/invitations', permanent: false }));
+  },
+
   // In dev: proxy /city to Vite dev server.
   // In production / Vercel: city is built and served from public/city/ (static files).
   async rewrites() {
@@ -53,6 +62,12 @@ const nextConfig = {
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
         ],
       },
+      // Landing media (G06.2) carry a version in the file name (…-v1.webm); a re-encode gets a new name,
+      // so browsers may keep these for a year instead of revalidating 2 MB of video on every visit.
+      ...['/media/landing/:file*', '/images/landing/:file*'].map((source) => ({
+        source,
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      })),
     ];
   },
 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cityConfig, safeExternalUrl } from '../src/app/config';
+import { cityConfig, resolveWebUrl, safeExternalUrl } from '../src/app/config';
 import { ALL_BUILDINGS, COLLIDERS, INTERACTABLES } from '../src/world/layout';
 import { nearestInteractable } from '../src/world/movement';
 
@@ -28,5 +28,24 @@ describe('Global Markets billboard', () => {
       expect(inside).toBe(false);
     }
     expect(nearestInteractable(f.position)?.id).toBe('markets-board');
+  });
+});
+
+describe('Web app origin for city → web links (VITE_WEB_URL)', () => {
+  it('uses a valid configured origin, without a trailing slash', () => {
+    expect(resolveWebUrl('https://web.example.com/', false, 'https://other.example.com')).toBe('https://web.example.com');
+    expect(resolveWebUrl('  https://web.example.com  ', true, null)).toBe('https://web.example.com');
+  });
+
+  it('never falls back to localhost in a production build: it stays on the page origin', () => {
+    expect(resolveWebUrl(undefined, false, 'https://grooveli.example.com')).toBe('https://grooveli.example.com');
+    expect(resolveWebUrl('', false, 'https://grooveli.example.com')).toBe('https://grooveli.example.com');
+    for (const bad of ['javascript:alert(1)', '/web', 'web.example.com', 'https://user:pass@web.example.com']) {
+      expect(resolveWebUrl(bad, false, 'https://grooveli.example.com'), bad).toBe('https://grooveli.example.com');
+    }
+  });
+
+  it('uses the local web app in development when nothing is configured', () => {
+    expect(resolveWebUrl(undefined, true, 'http://localhost:3001')).toBe('http://localhost:3000');
   });
 });

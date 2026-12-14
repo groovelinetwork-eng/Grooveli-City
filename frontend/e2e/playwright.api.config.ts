@@ -15,7 +15,7 @@ const live = process.env.E2E_LIVE === '1';
 
 export default defineConfig({
   testDir: './tests',
-  testMatch: live ? ['api-auth.live.spec.ts', 'api-applications.live.spec.ts'] : ['api-auth.spec.ts', 'api-auth-multitab.spec.ts', 'api-auth-verification.spec.ts', 'api-applications.spec.ts', 'api-profile.spec.ts', 'api-career.spec.ts', 'api-assistant.spec.ts'],
+  testMatch: live ? ['api-auth.live.spec.ts', 'api-applications.live.spec.ts'] : ['api-auth.spec.ts', 'api-auth-multitab.spec.ts', 'api-auth-verification.spec.ts', 'api-applications.spec.ts', 'api-profile.spec.ts', 'api-career.spec.ts', 'api-assistant.spec.ts', 'api-movers.spec.ts', 'api-chess-draughts.spec.ts', 'api-ludo.spec.ts', 'api-games-hub.spec.ts', 'api-landing.spec.ts'],
   timeout: live ? 240_000 : 90_000,
   expect: { timeout: live ? 90_000 : 15_000 },
   fullyParallel: false,

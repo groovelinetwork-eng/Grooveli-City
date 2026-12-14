@@ -220,7 +220,9 @@ export function puzzleMatTexture() {
 
 // ------------------------------------------------------------------ signage
 
-const AREA_LABEL: Record<GameId, string> = { chess: 'Chess', checkers: 'Checkers', pool: '8-Ball Pool', ludo: 'Ludo', puzzle: 'Puzzles' };
+/** Product names, matching the games catalogue (services/games.ts). The signs carry no status: whether a
+ *  game is playable comes from the games service and is shown in the station panels, not baked into a texture. */
+const AREA_LABEL: Record<GameId, string> = { chess: 'Chess', checkers: 'International Draughts', pool: 'Pool', ludo: 'Ludo', puzzle: 'Grooveli Movers' };
 
 function areaIcon(g: CanvasRenderingContext2D, id: GameId, cx: number, cy: number, s: number) {
   g.save();
@@ -297,9 +299,25 @@ export function areaSignTexture(id: GameId) {
     g.stroke();
     areaIcon(g, id, 82, h / 2, 74);
     g.fillStyle = '#ffffff';
-    g.font = `800 ${id === 'pool' ? 58 : 64}px ${FONT}`;
     g.textBaseline = 'middle';
-    g.fillText(AREA_LABEL[id], 140, h / 2 + 3);
+    // One line when the name fits; otherwise two lines (split at the last space), each fitted to the pill.
+    const label = AREA_LABEL[id];
+    const maxW = w - 140 - 40;
+    g.font = `800 64px ${FONT}`;
+    if (g.measureText(label).width <= maxW) {
+      g.fillText(label, 140, h / 2 + 3);
+    } else {
+      const cut = label.lastIndexOf(' ');
+      const lines = [label.slice(0, cut), label.slice(cut + 1)];
+      let size = 50;
+      g.font = `800 ${size}px ${FONT}`;
+      while (size > 24 && Math.max(...lines.map((l) => g.measureText(l).width)) > maxW) {
+        size -= 2;
+        g.font = `800 ${size}px ${FONT}`;
+      }
+      g.fillText(lines[0]!, 140, h / 2 - size * 0.52);
+      g.fillText(lines[1]!, 140, h / 2 + size * 0.58);
+    }
   });
 }
 
@@ -367,28 +385,24 @@ export function playConnectTexture() {
   });
 }
 
-/** Leaderboard screen — honest: no scores exist yet. */
+/** Chess terrace screen. It used to promise "Tournaments & leaderboards — coming soon"; no such feature is
+ *  planned in the games service, so it now names the terrace and points at the Games Hub instead. */
 export function leaderboardTexture() {
-  return tex('games-leaderboard', 512, 300, (g, w, h) => {
+  return tex('games-chess-screen', 512, 300, (g, w, h) => {
     g.fillStyle = '#0d1430';
     g.fillRect(0, 0, w, h);
     gMark(g, 24, 20, 56);
     g.fillStyle = '#ffffff';
     g.font = `800 40px ${FONT}`;
     g.textBaseline = 'middle';
-    g.fillText('Tournaments', 100, 52);
+    g.fillText('Chess terrace', 100, 52);
     g.fillStyle = '#c4b5fd';
     g.font = `600 30px ${FONT}`;
-    g.fillText('& leaderboards', 100, 96);
-    for (let i = 0; i < 4; i++) {
-      g.fillStyle = 'rgba(167,139,250,0.18)';
-      roundRect(g, 28, 130 + i * 34, w - 56, 26, 8);
-      g.fill();
-    }
-    g.fillStyle = '#facc15';
-    g.font = `800 34px ${FONT}`;
+    g.fillText('Think ahead, play fair', 100, 96);
+    g.fillStyle = '#7dd3fc';
+    g.font = `700 32px ${FONT}`;
     g.textAlign = 'center';
-    g.fillText('COMING SOON', w / 2, h - 46);
+    g.fillText('Play in the Games Hub', w / 2, h - 70);
     g.textAlign = 'left';
   });
 }
@@ -411,10 +425,11 @@ export function puzzleConsoleTexture() {
     g.fillStyle = '#e0f2fe';
     g.font = `800 30px ${FONT}`;
     g.textBaseline = 'middle';
-    g.fillText('Puzzles', 236, 96);
-    g.fillStyle = '#facc15';
-    g.font = `700 22px ${FONT}`;
-    g.fillText('Coming soon', 236, 140);
+    g.fillText('Grooveli', 236, 96);
+    g.fillText('Movers', 236, 132);
+    g.fillStyle = '#7dd3fc';
+    g.font = `600 20px ${FONT}`;
+    g.fillText('Warehouse puzzle', 236, 172);
   });
 }
 

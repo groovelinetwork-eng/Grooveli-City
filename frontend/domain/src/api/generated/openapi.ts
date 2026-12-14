@@ -52,6 +52,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/realtime/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * One-time ticket for a live channel [added]
+         * @description **Access:** Signed in
+         *
+         *     **Rate limit:** 60/min per user
+         *
+         *
+         *
+         *     For browsers behind the frontend’s same-origin API proxy, which cannot carry WebSockets or send the session cookie to the API host. Get a ticket through the proxy, then connect straight to the API host with ?ticket=<ticket> on the WebSocket URL. Single use, valid for 60 seconds, ends with the login.
+         */
+        post: operations["createRealtimeTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/signup": {
         parameters: {
             query?: never;
@@ -3880,6 +3906,10 @@ export interface paths {
          * @description **Access:** Signed in
          *
          *     **409 NOT_ALLOWED_IN_STATE:** Game not available
+         *
+         *
+         *
+         *     practice: you play every side, no clock. solo-challenge needs a computer opponent (none yet for 2+ player games: 400; the puzzle is single-player, so solo-challenge and practice both work). timeControl [added] applies to invite-friend games; matchmaking uses the default (chess and checkers: 10 minutes, no increment; ludo: 5 minutes plus 5 s per action; puzzle: no clock).
          */
         post: operations["createGameSession"];
         delete?: never;
@@ -3922,8 +3952,110 @@ export interface paths {
         /**
          * Invite a connection
          * @description **Access:** Signed in
+         *
+         *
+         *
+         *     The invitee gets a notification whose href is /city?gameSession=<sessionId>&invite=<inviteId>.
          */
         post: operations["inviteToGame"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/games/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My pending game invitations [added]
+         * @description **Access:** Signed in
+         *
+         *
+         *
+         *     Invitations to games still waiting for players that you have not joined, newest first (up to 100). Join with POST /games/sessions/{sessionId}/join.
+         */
+        get: operations["listGameInvitations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/games/invitations/{inviteId}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline an invitation [added]
+         * @description **Access:** Signed in
+         *
+         *
+         *
+         *     Removes the invitation. 404 if it is not yours.
+         */
+        post: operations["declineGameInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/games/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My game sessions [added]
+         * @description **Access:** Signed in
+         *
+         *
+         *
+         *     Sessions you are a player in, most recently updated first (up to 50). Use it to resume games after a reload.
+         */
+        get: operations["listMyGameSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/games/sessions/{sessionId}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leave or cancel a game that has not started [added]
+         * @description **Access:** Signed in
+         *
+         *     **409 NOT_ALLOWED_IN_STATE:** Game already started (resign instead) or over
+         *
+         *
+         *
+         *     Waiting sessions only. The host of an invite-friend game, or the last player in a lobby, cancels it: status becomes "cancelled", its invitations are removed and the other players are notified. Anyone else just leaves.
+         */
+        post: operations["leaveGameSession"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3988,6 +4120,120 @@ export interface paths {
         get: operations["getGameResult"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/games/sessions/{sessionId}/moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every action so far, in order [added]
+         * @description **Access:** Signed in
+         */
+        get: operations["listGameMoves"];
+        put?: never;
+        /**
+         * Make a move [added]
+         * @description **Access:** Signed in
+         *
+         *     **Rate limit:** 120/min per user
+         *
+         *     **409 CONFLICT:** expectedSeq is out of date
+         *
+         *     **409 NOT_ALLOWED_IN_STATE:** Not your turn, game over, or your time ran out (the game then ends on time)
+         *
+         *
+         *
+         *     The server checks it is your turn and the move is legal (400 VALIDATION_FAILED when it is not), updates the clocks, and ends the game on checkmate, stalemate, repetition, insufficient material or the fifty-move rule. Every player connected to the live channel receives the update.
+         */
+        post: operations["makeGameMove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/games/sessions/{sessionId}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a waiting game before every seat is filled [added]
+         * @description **Access:** Signed in
+         *
+         *     **409 NOT_ALLOWED_IN_STATE:** Already started, too few players, or a game that only starts when full
+         *
+         *
+         *
+         *     Ludo only (2–4 players; at least 2 to start). Matchmaking: any player in the lobby. Invite-friend: only the host (others get 403).
+         */
+        post: operations["startGame"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/games/sessions/{sessionId}/resign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resign [added]
+         * @description **Access:** Signed in
+         *
+         *     **409 NOT_ALLOWED_IN_STATE:** Game not active, or you are already out
+         *
+         *
+         *
+         *     Two-player games end at once. In Ludo with 3+ players the resigning player is out and the others play on.
+         */
+        post: operations["resignGame"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/games/sessions/{sessionId}/draw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Offer, accept or decline a draw [added]
+         * @description **Access:** Signed in
+         *
+         *     **409 CONFLICT:** You already offered
+         *
+         *     **409 NOT_ALLOWED_IN_STATE:** No offer to answer, your own offer, or draws not allowed (practice)
+         *
+         *
+         *
+         *     A move by either player withdraws a pending offer.
+         */
+        post: operations["answerDraw"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5802,8 +6048,10 @@ export interface components {
                 playerId: string;
                 displayName: string;
             }[];
-            /** @description Opaque game state; the city never reads it */
-            state?: unknown;
+            /** @description For games with an engine (chess, checkers, ludo and puzzle; not pool yet). Chess fields: fen, turn ("w"|"b"), check, san (moves so far), lastMove { from, to }. Checkers fields: fen (draughts FEN), turn ("w"|"b"), notation (e.g. "32-28", "28x19"), legalMoves [{ from, to, takes }] for the player to move, lastMove { from, to, takes }. Ludo fields: colours (in turn order), turn, dice (roll waiting to be used, or null), tokens (colour → 4 positions: -1 yard, 0–50 round the loop from that colour’s start, 51–55 home column, 56 home), squares (colour → loop square 0–51 or null), movableTokens, sixesInARow, outColours, last, board { loop, homeColumn, home, startSquares, safeSquares }; out (seat → loss|abandoned) once someone is knocked out. Puzzle fields: level, levelCount, levelName, board (rows: # wall, . spot, $ crate, * crate on spot, @ mover, + mover on spot), mover { x, y }, steps, pushes, solved [{ level, steps, pushes }]. All games: seats (seat → playerId), toMove (seats to act), yourSeats, clocksMs (seat → ms left, live; null in practice), incrementMs, drawOfferBy (playerId or null), seq (last action number), result { outcomes: playerId → win|loss|draw|abandoned, reason } once finished. */
+            state?: {
+                [key: string]: unknown;
+            };
         };
         GameResult: {
             /** @description Opaque identifier */
@@ -6074,6 +6322,48 @@ export interface operations {
                     };
                 };
             };
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    createRealtimeTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    channel: "games" | "presence";
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    /** @description Unique request ID (also accepted on the request for tracing) */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiSuccess"] & {
+                        data: {
+                            ticket: string;
+                            /**
+                             * Format: date-time
+                             * @example 2026-11-23T09:30:00.000Z
+                             */
+                            expiresAt: string;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["ServerError"];
         };
@@ -13289,6 +13579,10 @@ export interface operations {
                 "application/json": {
                     /** @enum {string} */
                     mode: "invite-friend" | "matchmaking" | "solo-challenge" | "practice";
+                    timeControl?: {
+                        initialSeconds: number;
+                        incrementSeconds: number;
+                    };
                 };
             };
         };
@@ -13383,6 +13677,151 @@ export interface operations {
             500: components["responses"]["ServerError"];
         };
     };
+    listGameInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK (not enveloped) */
+            200: {
+                headers: {
+                    /** @description Unique request ID (also accepted on the request for tracing) */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        invitations: {
+                            /** @description Opaque identifier */
+                            inviteId: string;
+                            /** @description Opaque identifier */
+                            sessionId: string;
+                            gameId: components["schemas"]["GameId"];
+                            from: {
+                                /** @description Opaque identifier */
+                                playerId: string;
+                                displayName: string;
+                            };
+                            players: number;
+                            maxPlayers: number;
+                            /**
+                             * Format: date-time
+                             * @example 2026-11-23T09:30:00.000Z
+                             */
+                            createdAt: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    declineGameInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description inviteId */
+                inviteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK (not enveloped) */
+            200: {
+                headers: {
+                    /** @description Unique request ID (also accepted on the request for tracing) */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Opaque identifier */
+                        inviteId: string;
+                        declined: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listMyGameSessions: {
+        parameters: {
+            query?: {
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK (not enveloped) */
+            200: {
+                headers: {
+                    /** @description Unique request ID (also accepted on the request for tracing) */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sessions: components["schemas"]["GameSession"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    leaveGameSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Game session ID */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK (not enveloped) */
+            200: {
+                headers: {
+                    /** @description Unique request ID (also accepted on the request for tracing) */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Opaque identifier */
+                        sessionId: string;
+                        /** @enum {string} */
+                        status: "left" | "cancelled";
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["ServerError"];
+        };
+    };
     joinGameSession: {
         parameters: {
             query?: never;
@@ -13465,6 +13904,193 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GameResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listGameMoves: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Game session ID */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK (not enveloped) */
+            200: {
+                headers: {
+                    /** @description Unique request ID (also accepted on the request for tracing) */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Opaque identifier */
+                        sessionId: string;
+                        moves: {
+                            seq: number;
+                            /** @enum {string} */
+                            kind: "move" | "resign" | "offer-draw" | "accept-draw" | "decline-draw" | "timeout" | "abandon";
+                            /** @description Opaque identifier */
+                            playerId: string;
+                            /** @description Chess move: { seat, from, to, promotion?, san, lan }. Checkers move: { seat, from, to, takes, notation }. Ludo: { seat, action: "roll", roll, passed?: "no-move" | "three-sixes" } or { seat, action: "move", roll, token, from, to, captured?, home? }. Puzzle: { seat, action, level, steps?, solved?, count? } */
+                            data: unknown;
+                            /**
+                             * Format: date-time
+                             * @example 2026-11-23T09:30:00.000Z
+                             */
+                            at: string;
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    makeGameMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Game session ID */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Game-specific. Chess: { from: "e2", to: "e4", promotion?: "q" | "r" | "b" | "n" }. Checkers (international draughts, squares 1–50): { from: 32, to: 28, takes?: [squares] }; takes is only needed when two capture routes share the same start and end squares. Ludo: { action: "roll" }, then { action: "move", token: 0–3 } (the server rolls). Puzzle: { action: "steps", steps: "UDLR…" } (1–500), { action: "undo", count?: 1–500 } or { action: "restart" } */
+                    move: unknown;
+                    /** @description The seq you last saw; a mismatch returns 409 CONFLICT instead of applying a move to a position you have not seen */
+                    expectedSeq?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (not enveloped) */
+            200: {
+                headers: {
+                    /** @description Unique request ID (also accepted on the request for tracing) */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameSession"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    startGame: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Game session ID */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK (not enveloped) */
+            200: {
+                headers: {
+                    /** @description Unique request ID (also accepted on the request for tracing) */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameSession"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    resignGame: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Game session ID */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK (not enveloped) */
+            200: {
+                headers: {
+                    /** @description Unique request ID (also accepted on the request for tracing) */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameSession"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    answerDraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Game session ID */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    action: "offer" | "accept" | "decline";
+                };
+            };
+        };
+        responses: {
+            /** @description OK (not enveloped) */
+            200: {
+                headers: {
+                    /** @description Unique request ID (also accepted on the request for tracing) */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameSession"];
                 };
             };
             400: components["responses"]["BadRequest"];

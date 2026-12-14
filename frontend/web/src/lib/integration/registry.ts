@@ -56,6 +56,7 @@ export const FEATURES = {
   analytics: { id: 'analytics', label: 'Workforce analytics', stage: 9, status: 'integrated' },
   social: { id: 'social', label: 'Social and communities', stage: 10, status: 'integrated' },
   cityDirectory: { id: 'city-directory', label: 'City directory', stage: 11, status: 'integrated' },
+  games: { id: 'games', label: 'Grooveli Games', stage: null, status: 'integrated' },
 } as const satisfies Record<string, FeatureIntegration>;
 
 /** Longest matching prefix wins. `exact` entries match only that path. */
@@ -78,6 +79,7 @@ const ROUTES: { prefix: string; exact?: boolean; feature: FeatureIntegration }[]
   { prefix: '/companies', feature: FEATURES.publicOrganizations },
   { prefix: '/city-directory', feature: FEATURES.cityDirectory },
   { prefix: '/social', feature: FEATURES.social },
+  { prefix: '/games', feature: FEATURES.games },
   { prefix: '/app', feature: FEATURES.candidate },
   { prefix: '/app', exact: true, feature: FEATURES.accountHome },
   { prefix: '/app/jobs', feature: FEATURES.candidateJobs },

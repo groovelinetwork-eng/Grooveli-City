@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { CityIntent, DistrictId, OrgArea } from './types';
+import type { CityIntent, DistrictId, GameWebId, OrgArea } from './types';
 
 /**
  * City → web navigation. City scene interactions emit typed intents which map
@@ -46,6 +46,18 @@ export const ORG_AREA_PATHS: Record<OrgArea, string> = {
   'engagement-activities': '/org/engagement/activities',
   'engagement-culture': '/org/engagement/culture',
   settings: '/org/settings',
+};
+
+/** Game session and invitation ids (same rule as the games API adapter). */
+const GAME_LINK_ID = /^[\w-]{1,64}$/;
+
+/** Public URL slug of each game's web page (/games/{slug}). */
+export const GAME_WEB_SLUGS: Record<GameWebId, string> = {
+  puzzle: 'grooveli-movers',
+  chess: 'chess',
+  checkers: 'international-draughts',
+  ludo: 'ludo',
+  pool: 'pool',
 };
 
 export function intentToPath(intent: CityIntent): string {
@@ -110,6 +122,19 @@ export function intentToPath(intent: CityIntent): string {
       return '/app/settings';
     case 'signIn':
       return '/login';
+    case 'openGames':
+      return '/games';
+    case 'openGame': {
+      if (!Object.prototype.hasOwnProperty.call(GAME_WEB_SLUGS, intent.gameId)) throw new Error('Unknown game');
+      return `/games/${GAME_WEB_SLUGS[intent.gameId]}`;
+    }
+    case 'openGameInvitations': {
+      if (intent.sessionId === undefined) return '/games/invitations';
+      if (!GAME_LINK_ID.test(intent.sessionId) || (intent.inviteId && !GAME_LINK_ID.test(intent.inviteId))) throw new Error('Unsafe id in navigation intent');
+      return `/games/invitations${q({ gameSession: intent.sessionId, invite: intent.inviteId ?? undefined })}`;
+    }
+    case 'openGameHistory':
+      return '/games/history';
   }
 }
 

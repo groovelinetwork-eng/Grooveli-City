@@ -4,7 +4,7 @@
  * httpOnly cookie), so sharing them per browser tab is safe. Cached server
  * data lives only in the per-app QueryClient (see query-provider.tsx).
  */
-import { createApiClient, createAuthService, createAccountService, type AccountService, createSocialService, type SocialService, createCandidateJobsService, type CandidateJobsService, createCandidateApplicationsService, type CandidateApplicationsService, createCandidateProfileService, type CandidateProfileService, createCareerService, type CareerService, createAssistantService, type AssistantService, createOrganizationService, type OrganizationService, createRecruitmentService, type RecruitmentService, createHrService, type HrService, createPayrollService, type PayrollService, createEngagementService, type EngagementService, createConnectivityMonitor, createServices, type AuthService, type FrontendServices } from '@grooveli/frontend-domain/api';
+import { createApiClient, createAuthService, createAccountService, type AccountService, createSocialService, type SocialService, createGamesService, type GamesService, createCandidateJobsService, type CandidateJobsService, createCandidateApplicationsService, type CandidateApplicationsService, createCandidateProfileService, type CandidateProfileService, createCareerService, type CareerService, createAssistantService, type AssistantService, createOrganizationService, type OrganizationService, createRecruitmentService, type RecruitmentService, createHrService, type HrService, createPayrollService, type PayrollService, createEngagementService, type EngagementService, createConnectivityMonitor, createServices, type AuthService, type FrontendServices } from '@grooveli/frontend-domain/api';
 import { config } from '../config';
 
 export const connectivity = createConnectivityMonitor();
@@ -133,6 +133,15 @@ export function getSocialService(): SocialService {
   if (config.dataMode !== 'api') throw new Error('Social services are only available in API mode.');
   social ??= createSocialService(apiClient);
   return social;
+}
+
+let games: GamesService | null = null;
+
+/** Grooveli Games sessions, invitations, moves and live-channel tickets (API mode only; the catalogue is in getFrontendServices()). */
+export function getGamesService(): GamesService {
+  if (config.dataMode !== 'api') throw new Error('Playable games need the live Grooveli Games service (API mode).');
+  games ??= createGamesService(apiClient);
+  return games;
 }
 
 let account: AccountService | null = null;

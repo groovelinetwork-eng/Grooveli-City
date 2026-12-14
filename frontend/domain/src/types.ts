@@ -773,4 +773,13 @@ export type CityIntent =
   | { type: 'viewCommunity'; communityId: Id }
   | { type: 'openSocial' }
   | { type: 'openPrivacy' }
-  | { type: 'signIn' };
+  | { type: 'signIn' }
+  /** Grooveli Games (web): the Games Hub, one game's page, invitations and history. */
+  | { type: 'openGames' }
+  | { type: 'openGame'; gameId: GameWebId }
+  /** With ids: a game invitation notification link (/city?gameSession=…&invite=…), answered on the web. */
+  | { type: 'openGameInvitations'; sessionId?: string; inviteId?: string | null }
+  | { type: 'openGameHistory' };
+
+/** Game ids the web Games Hub has pages for (same ids as the games API). */
+export type GameWebId = 'puzzle' | 'chess' | 'checkers' | 'ludo' | 'pool';

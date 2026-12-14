@@ -1,5 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createApiProxy, filterCookieHeader, parseApiPath, parseProxyTarget, rewriteSetCookies } from '../src/api/proxy';
+import {
+  PROXY_CLIENT_IP_HEADER,
+  PROXY_SECRET_HEADER,
+  PROXY_SECRET_MIN_LENGTH,
+  createApiProxy,
+  filterCookieHeader,
+  parseApiPath,
+  parseProxyForwarding,
+  parseProxyTarget,
+  parseVisitorIp,
+  rewriteSetCookies,
+} from '../src/api/proxy';
 import { createApiClient } from '../src/api/client';
 import type { ApiError } from '../src/api/errors';
 
@@ -257,5 +268,110 @@ describe('Retry-After through the same-origin proxy', () => {
     const bare = createApiProxy({ target: TARGET, fetch: upstream(() => new Response(JSON.stringify({ success: false, message: 'Too many', error: { code: 'RATE_LIMITED' } }), { status: 429, headers: { 'content-type': 'application/json' } })).fetch });
     const bareClient = createApiClient({ baseUrl: '/api/v1', fetch: ((input: RequestInfo | URL, init: RequestInit = {}) => bare(new Request(new URL(String(input), ORIGIN), { ...init, headers: { ...(init.headers as Record<string, string>), origin: ORIGIN } }))) as typeof fetch });
     expect(await bareClient.post('/auth/email/resend', { timeoutProfile: 'auth' }).catch((x) => x)).toMatchObject({ category: 'rate-limited', retryAfterMs: null });
+  });
+});
+
+// ── G02-02: trusted visitor-IP forwarding (backend/api/src/common/throttle.guard.ts) ───────
+describe('trusted visitor-IP forwarding', () => {
+  // Synthetic test value (not a real secret): 40 characters, above the backend's 32-character minimum.
+  const SECRET = 'synthetic-test-proxy-secret-0000000000000';
+  const ENABLED = parseProxyForwarding({ secret: SECRET, clientIpHeader: 'x-real-ip' });
+  const SPOOF = { [PROXY_CLIENT_IP_HEADER]: '6.6.6.6', [PROXY_SECRET_HEADER]: 'spoofed-secret-value-from-the-browser-000' };
+  const sentHeaders = (up: ReturnType<typeof upstream>, i = 0) => new Headers(up.calls[i]!.init.headers);
+
+  it('is enabled only with a long-enough secret and a platform-provided IP header', () => {
+    expect(ENABLED).toEqual({ enabled: true, secret: SECRET, clientIpHeader: 'x-real-ip' });
+    expect(parseProxyForwarding({ secret: SECRET, clientIpHeader: ' X-Vercel-Forwarded-For ' })).toMatchObject({ enabled: true, clientIpHeader: 'x-vercel-forwarded-for' });
+    expect(parseProxyForwarding({})).toEqual({ enabled: false, reason: 'secret-missing' });
+    expect(parseProxyForwarding({ secret: '   ', clientIpHeader: 'x-real-ip' })).toEqual({ enabled: false, reason: 'secret-missing' });
+    expect(parseProxyForwarding({ secret: 'x'.repeat(PROXY_SECRET_MIN_LENGTH - 1), clientIpHeader: 'x-real-ip' })).toEqual({ enabled: false, reason: 'secret-too-short' });
+    expect(parseProxyForwarding({ secret: SECRET })).toEqual({ enabled: false, reason: 'ip-source-missing' });
+    // Browser-controllable or ambiguous sources are never accepted as the IP source.
+    for (const h of ['x-forwarded-for', 'forwarded', 'cf-connecting-ip', 'true-client-ip', PROXY_CLIENT_IP_HEADER, 'host'])
+      expect(parseProxyForwarding({ secret: SECRET, clientIpHeader: h }), h).toEqual({ enabled: false, reason: 'ip-source-not-trusted' });
+    // A disabled result never carries the secret.
+    expect(JSON.stringify(parseProxyForwarding({ secret: SECRET, clientIpHeader: 'x-forwarded-for' }))).not.toContain(SECRET);
+    expect(JSON.stringify(parseProxyForwarding({ secret: SECRET.slice(0, 20), clientIpHeader: 'x-real-ip' }))).not.toContain(SECRET.slice(0, 20));
+  });
+
+  it('accepts exactly one IPv4/IPv6 address (no lists, ports, zones or brackets)', () => {
+    for (const ok of ['203.0.113.7', '0.0.0.0', '255.255.255.255', '::1', '2001:db8::1', '2001:DB8::A', '::ffff:198.51.100.1', '1:2:3:4:5:6:7:8', ' 203.0.113.7 '])
+      expect(parseVisitorIp(ok), ok).toBe(ok.trim());
+    for (const bad of [null, '', ' ', '203.0.113.7, 10.0.0.1', '203.0.113.7:443', '256.1.1.1', '01.2.3.4', '1.2.3', '1.2.3.4.5', '[::1]', 'fe80::1%eth0', '2001:db8:::1', '1::2::3', 'gggg::1', 'unknown', 'localhost', '0x7f.0.0.1', 'a'.repeat(46)])
+      expect(parseVisitorIp(bad), String(bad)).toBeNull();
+  });
+
+  it('disabled (default): adds nothing and strips browser-sent x-grooveli-* headers', async () => {
+    const up = upstream();
+    const proxy = createApiProxy({ target: TARGET, fetch: up.fetch });
+    await proxy(req('/api/v1/auth/login', { method: 'POST', body: '{}', headers: { origin: ORIGIN, 'x-real-ip': '203.0.113.7', ...SPOOF } }));
+    const sent = sentHeaders(up);
+    expect(sent.get(PROXY_CLIENT_IP_HEADER)).toBeNull();
+    expect(sent.get(PROXY_SECRET_HEADER)).toBeNull();
+    expect(sent.get('x-real-ip')).toBeNull();
+  });
+
+  it('enabled: injects the platform IP and the secret server-side, replacing any spoofed values', async () => {
+    const up = upstream();
+    const proxy = createApiProxy({ target: TARGET, fetch: up.fetch, forwarding: ENABLED });
+    await proxy(req('/api/v1/auth/login', { method: 'POST', body: '{}', headers: { origin: ORIGIN, 'x-real-ip': '203.0.113.7', 'x-forwarded-for': '9.9.9.9', ...SPOOF } }));
+    await proxy(req('/api/v1/games', { headers: { 'x-real-ip': '2001:db8::7' } }));
+    const first = sentHeaders(up, 0);
+    expect(first.get(PROXY_CLIENT_IP_HEADER)).toBe('203.0.113.7');
+    expect(first.get(PROXY_SECRET_HEADER)).toBe(SECRET);
+    // The platform header itself is not forwarded; neither is any other IP header.
+    for (const h of ['x-real-ip', 'x-forwarded-for']) expect(first.get(h), h).toBeNull();
+    expect(sentHeaders(up, 1).get(PROXY_CLIENT_IP_HEADER)).toBe('2001:db8::7');
+    // The secret goes only to the configured backend origin.
+    for (const c of up.calls) expect(new URL(c.url).origin).toBe(TARGET);
+  });
+
+  it('enabled but no single valid platform IP: sends neither header (never a guessed or spoofed IP)', async () => {
+    for (const ip of [undefined, '', 'unknown', '203.0.113.7, 10.0.0.1', '203.0.113.7:443']) {
+      const up = upstream();
+      const proxy = createApiProxy({ target: TARGET, fetch: up.fetch, forwarding: ENABLED });
+      await proxy(req('/api/v1/games', { headers: { ...(ip === undefined ? {} : { 'x-real-ip': ip }), ...SPOOF } }));
+      const sent = sentHeaders(up);
+      expect(sent.get(PROXY_CLIENT_IP_HEADER), String(ip)).toBeNull();
+      expect(sent.get(PROXY_SECRET_HEADER), String(ip)).toBeNull();
+    }
+  });
+
+  it('keeps the existing protections: CSRF refusal, operation allow-list and no-target 503 never reach upstream', async () => {
+    const up = upstream();
+    const proxy = createApiProxy({ target: TARGET, fetch: up.fetch, forwarding: ENABLED });
+    expect((await proxy(req('/api/v1/auth/login', { method: 'POST', body: '{}', headers: { origin: 'https://evil.test', 'x-real-ip': '203.0.113.7' } }))).status).toBe(403);
+    expect((await proxy(req('/api/v1/not-documented', { headers: { 'x-real-ip': '203.0.113.7' } }))).status).toBe(404);
+    expect(up.calls).toHaveLength(0);
+    expect((await createApiProxy({ target: undefined, fetch: up.fetch, forwarding: ENABLED })(req('/api/v1/games'))).status).toBe(503);
+    expect(up.calls).toHaveLength(0);
+  });
+
+  it('never exposes the secret in any response (success, error, echo attempts, redirects, timeouts)', async () => {
+    const echo = upstream(({ init }) => {
+      const h = new Headers(init.headers);
+      // A misbehaving upstream that echoes every request header back, including the secret.
+      const echoed: [string, string][] = [['content-type', 'application/json']];
+      h.forEach((v, k) => echoed.push([k, v]));
+      return new Response(JSON.stringify({ success: false, message: 'err', error: { code: 'INTERNAL' } }), { status: 500, headers: echoed });
+    });
+    const redirect = upstream(() => new Response(null, { status: 302, headers: { location: `https://elsewhere.test/?s=${SECRET}` } }));
+    const slow = upstream(({ init }) => new Promise<Response>((_, reject) => init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))));
+    const responses = [
+      await createApiProxy({ target: TARGET, fetch: echo.fetch, forwarding: ENABLED })(req('/api/v1/games', { headers: { 'x-real-ip': '203.0.113.7' } })),
+      await createApiProxy({ target: TARGET, fetch: redirect.fetch, forwarding: ENABLED })(req('/api/v1/games', { headers: { 'x-real-ip': '203.0.113.7' } })),
+      await createApiProxy({ target: TARGET, fetch: slow.fetch, forwarding: ENABLED, timeoutMs: 5 })(req('/api/v1/games', { headers: { 'x-real-ip': '203.0.113.7' } })),
+    ];
+    expect(responses.map((r) => r.status)).toEqual([500, 502, 504]);
+    for (const r of responses) {
+      const all: string[] = [];
+      r.headers.forEach((v, k) => all.push(`${k}: ${v}`));
+      expect(all.join('\n')).not.toContain(SECRET);
+      expect(r.headers.get(PROXY_SECRET_HEADER)).toBeNull();
+      expect(await r.text()).not.toContain(SECRET);
+    }
+    // Redirects are not followed, so the secret is never re-sent to another host.
+    expect(redirect.calls).toHaveLength(1);
+    expect(redirect.calls[0]!.init.redirect).toBe('manual');
   });
 });
