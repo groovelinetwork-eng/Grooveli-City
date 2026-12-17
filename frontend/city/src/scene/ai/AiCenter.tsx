@@ -4,7 +4,7 @@ import { PerspectiveCamera } from '@react-three/drei';
 import { ContactShadows } from '../interior/ContactShadows';
 import * as THREE from 'three';
 import { SKILL_CHALLENGES, type AvatarConfig } from '@grooveli/frontend-domain/public';
-import { Avatar } from '../Avatar';
+import { PlayerCharacter } from '../characters/PlayerCharacter';
 import type { LabelPortal } from '../labels';
 import type { InputState } from '../Player';
 import { AI_CENTER_STATIONS, type Station } from '../../app/interiors';
@@ -127,6 +127,7 @@ function PatrolRobot({ m, route, still }: { m: AiMaterials; route: Vec2[]; still
 
 export interface AiCenterProps {
   avatar: AvatarConfig;
+  playerModel?: boolean;
   visitor: AiVisitor;
   input: MutableRefObject<InputState>;
   zoom: number;
@@ -140,7 +141,7 @@ export interface AiCenterProps {
   labelPortal: LabelPortal;
 }
 
-export function AiCenter({ avatar, visitor, input, zoom, labels, reducedMotion, shadows, quality, shadowMap, onPick, onNearStation, labelPortal }: AiCenterProps) {
+export function AiCenter({ avatar, playerModel, visitor, input, zoom, labels, reducedMotion, shadows, quality, shadowMap, onPick, onNearStation, labelPortal }: AiCenterProps) {
   const m = useMemo(makeAiMaterials, []);
   const arch = useMemo<ArchMaterials>(
     () => ({ darkFrame: m.navy, glassPane: m.glassPane, frosted: m.frosted, stainless: m.brushed, aluminium: m.brushed, dividerFabric: m.tealFelt, shell: m.slate, innerWall: m.aiWall, coping: m.whiteComposite, trim: m.softCyan }),
@@ -450,7 +451,7 @@ export function AiCenter({ avatar, visitor, input, zoom, labels, reducedMotion, 
       </group>
 
       <group ref={rig.body}>
-        <Avatar avatar={avatar} motion={rig.motion} still={reducedMotion} />
+        <PlayerCharacter avatar={avatar} model={playerModel} motion={rig.motion} still={reducedMotion} />
         <mesh position-y={0.012} rotation-x={-PI / 2}>
           <circleGeometry args={[0.3, 24]} />
           <meshBasicMaterial color="#0b1222" transparent opacity={0.3} depthWrite={false} />

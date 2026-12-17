@@ -215,6 +215,53 @@ export function placeTokens(topo: LudoTopology, board: LudoBoardView, turns: num
   return placed.map(({ base: _base, ...t }) => t);
 }
 
+// ── Step-by-step movement (display only) ──────────────────────────────────
+/** Time per square when a token walks along its path. */
+export const LUDO_STEP_MS = 170;
+
+/**
+ * The relative positions a token passes through on a move the server reports
+ * (`last.from` → `last.to`), ending at `to`: leaving the yard is one step onto
+ * the start square; otherwise every square from `from + 1` to `to`. Anything
+ * that isn't a plain forward move (unknown, backwards, off the board) is a
+ * single jump to `to`, so the drawing never invents a route.
+ */
+export function ludoStepPositions(topo: LudoTopology, from: number | undefined, to: number | undefined): number[] {
+  if (to === undefined || !Number.isInteger(to) || to < 0 || to > topo.home) return [];
+  if (from === undefined || !Number.isInteger(from)) return [to];
+  if (from === -1) return to === 0 ? [0] : [to];
+  if (to <= from || to - from > 12) return [to];
+  return Array.from({ length: to - from }, (_, i) => from + 1 + i);
+}
+
+/** A token's walk as view points: the square it left, each square passed, then its final place. */
+export interface LudoWalk {
+  colour: LudoColour;
+  token: number;
+  /** View points, the first being where the token was before the move. */
+  points: Point[];
+  /** Tokens this move captured: they stay on the landing square until the walk ends. */
+  captured: { colour: LudoColour; token: number }[];
+}
+
+/** The walk for the server's last action, or null when it didn't move a token along the board. */
+export function ludoWalk(topo: LudoTopology, board: LudoBoardView, turns: number): LudoWalk | null {
+  const last = board.last;
+  if (!last || last.token === undefined || last.from === undefined || last.to === undefined) return null;
+  const { seat: colour, token, from } = last;
+  const steps = ludoStepPositions(topo, from, last.to);
+  if (!steps.length) return null;
+  const at = (position: number) => rotate(tokenPoint(topo, colour, token, tokenPlace(topo, colour, position, null)), turns);
+  let points: Point[];
+  try {
+    points = [at(from), ...steps.map(at)];
+  } catch {
+    return null; // a position this board can't draw: show the move as a jump
+  }
+  const captured = (last.captured ?? []).map((c) => ({ colour: c.seat, token: c.token }));
+  return { colour, token, points, captured };
+}
+
 // ── Seats, turns and words ────────────────────────────────────────────────
 /**
  * Practice: one account at every colour, no clock (the adapter's `kind`).

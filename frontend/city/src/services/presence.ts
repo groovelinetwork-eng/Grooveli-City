@@ -3,9 +3,10 @@ import { makePedestrians, pointOnLoop } from '../world/ambient';
 import { districtAt } from '../world/layout';
 
 /**
- * Presence adapter contract. A future realtime backend (WebSocket/SSE — an open
- * decision) would implement this. Until then only the SIMULATED adapter exists
- * and every projection is labelled `source: 'simulated'`.
+ * Presence adapter contract for mock mode: the SIMULATED adapter labels every
+ * projection `source: 'simulated'`. Live players (API mode) come from the
+ * backend presence channel instead: see connectLivePresence in
+ * @grooveli/frontend-domain/api and app/livePresence.ts.
  */
 export interface PresenceAdapter {
   readonly kind: 'simulated' | 'live';
@@ -50,7 +51,7 @@ export class SimulatedPresenceAdapter implements PresenceAdapter {
   }
 }
 
-/** Live presence requires an approved realtime contract; it fails visibly rather than faking it. */
+/** Placeholder that refuses to fake live presence; the real client is connectLivePresence (app/livePresence.ts). */
 export class UnavailableLivePresenceAdapter implements PresenceAdapter {
   readonly kind = 'live' as const;
   subscribe(): () => void {

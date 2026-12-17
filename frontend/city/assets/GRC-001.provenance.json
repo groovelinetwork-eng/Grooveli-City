@@ -1,0 +1,65 @@
+{
+  "recordFormat": "Grooveli character provenance record v1 (docs/CHARACTER_ASSET_SPECIFICATION.md §20). null = not yet supplied; only the owner can supply it. Nothing here is a licence grant.",
+  "asset": "GRC-001.glb",
+  "sha256": "a6224524905bf8ddb7096762c4c6740f9f8a7ecce9c7c9b9b57757f4a35e48df",
+  "bytes": 3112988,
+  "use": "Live player avatar for guests (G06.3C, VITE_CHARACTER_MODELS unset). Pilot only.",
+  "model": {
+    "tool": "Meshy AI",
+    "toolEvidence": "Stated by the owner in the G06.3D brief ('Meshy generation source'). Not recorded in the file: mesh 'Mesh_0.001', material 'Material_0.009', images 'Image_0.009'–'Image_2.009' (the same naming pattern as GRC-002's Meshy export).",
+    "method": null,
+    "generatedOn": null,
+    "accountPlan": null,
+    "input": { "description": "Burgundy blazer character (probably the owner's burgundy blazer reference sheet, the pilot named in the G06.3 decisions; to be confirmed)", "source": null, "rights": null }
+  },
+  "rig": {
+    "tool": null,
+    "evidence": "33 joints with Mixamo-convention names without prefix (Hips, LeftUpLeg, …, RightHandIndex4); no thumb or root bones. The rigging tool is not recorded in the file."
+  },
+  "animations": [
+    { "clip": "idle", "source": null, "licence": null, "modifications": "Exported in place (fourth export). 6.40 s." },
+    { "clip": "start-walk", "source": null, "licence": null, "modifications": "Exported in place (fourth export); ends with a 0.034 m weight shift. 2.967 s." },
+    { "clip": "walking", "source": null, "licence": null, "modifications": "Exported in place (fourth export). 32 frames, seamless loop." },
+    { "clip": "stop-walking", "source": null, "licence": null, "modifications": "Exported in place (fourth export); ends with a 0.061 m weight shift. 3.033 s." }
+  ],
+  "export": {
+    "tool": "Khronos glTF Blender I/O v5.3.43 (from the file's asset.generator)",
+    "exportedOn": null,
+    "fileModified": "2026-12-16T17:06:39+01:00 (local copy; not necessarily the export time)",
+    "sourceFile": null,
+    "settings": "Not recorded. Observed: 10 scenes (9 empty), scale tracks on every bone, PNG textures, no compression."
+  },
+  "history": [
+    "2026-12-16: four exports delivered during G06.3B–G06.3C; only the fourth is kept.",
+    "Second export: clips re-ordered (owner: 'with the ordered moves').",
+    "Third export: re-exported (owner: 'i have re-exported again').",
+    "Fourth export (current file): clips made in place (owner: 'with in place')."
+  ],
+  "licence": {
+    "basis": null,
+    "commercialUse": null,
+    "attribution": null,
+    "restrictions": null,
+    "evidence": null,
+    "termsReviewed": [
+      {
+        "terms": "Meshy Terms of Use",
+        "url": "https://www.meshy.ai/terms-of-use",
+        "lastUpdated": "2026-12-04",
+        "readOn": "2026-12-16",
+        "relevant": "§3.2: free-plan output is owned by Meshy and licensed to the customer under CC BY 4.0 with credit to Meshy; paid-plan customers own their output 'to the extent possible under applicable law'. §2.3/§3.1: 'Service Assets' (animations, character rigs, precomputed textures) are licensed royalty-free only as incorporated into the customer's output. §2.4: AI identifiers (watermarks, metadata) must not be removed. §7.2: output may not qualify for IP protection and is not guaranteed unique.",
+        "whichApplies": null
+      }
+    ]
+  },
+  "recordedBy": null,
+  "open": [
+    "Meshy account plan at generation time (decides CC BY 4.0 with credit vs customer-owned output).",
+    "Generation date and method (text-to-3D or image-to-3D).",
+    "Input image or prompt, its source and the rights to it.",
+    "Rigging tool (Meshy auto-rig, Mixamo or other).",
+    "Source of each animation clip (Meshy animation library, Mixamo, hand-made) and its terms; Adobe's Mixamo terms could not be read from this environment.",
+    "The Blender source file and export settings.",
+    "Who recorded this information, and when."
+  ]
+}

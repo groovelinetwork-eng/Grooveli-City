@@ -7,7 +7,8 @@
  *   in the session epoch guard so a late answer for an old account is dropped.
  * - Session state only moves forward (pickNewerSession): a slow poll can never
  *   overwrite a newer move. Nothing is written to browser storage.
- * - Waiting/active multiplayer sessions poll every 2.5 s with backoff (429 honours
+ * - Waiting/active multiplayer sessions poll every 2.5 s (1.2 s while another
+ *   player is to move) with backoff (429 honours
  *   Retry-After); hidden tabs pause and refresh on return; finished, cancelled,
  *   practice and puzzle sessions don't poll.
  * - Actions are single-flight, never retried, and reconcile by refetching.

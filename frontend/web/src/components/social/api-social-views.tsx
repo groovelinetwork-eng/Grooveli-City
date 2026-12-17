@@ -13,7 +13,7 @@ import { ApiQueryView } from '@/components/integration/states';
 import { useAuth } from '@/lib/auth/api-auth';
 import { getSocialService } from '@/lib/api/runtime';
 import { useEvents } from '@/lib/api/hooks';
-import { invalidateSocialQueries, messageSubmissionKey, useSocialCommunity, useSocialCommunities, useSocialConnections, useSocialConversations, useSocialEvent, useSocialInvitations, useSocialMessages, useSocialPeople, type PendingMessageSubmission } from '@/lib/social-source';
+import { connectionPerson, invalidateSocialQueries, messageSubmissionKey, useSocialCommunity, useSocialCommunities, useSocialConnections, useSocialConversations, useSocialEvent, useSocialInvitations, useSocialMessages, useSocialPeople, type PendingMessageSubmission } from '@/lib/social-source';
 
 export function ApiSocialNav() {
   return (
@@ -49,6 +49,8 @@ export function ApiPeoplePage() {
   const [reportId, setReportId] = useState<string | null>(null);
   const people = useSocialPeople({ q, district: district || undefined, page, pageSize: 24 });
   const connections = useSocialConnections();
+  // Names for connection requests (the connections list carries only ids).
+  const directory = useSocialPeople({ pageSize: 100 });
   const auth = useAuth();
   const qc = useQueryClient();
   const router = useRouter();
@@ -73,7 +75,7 @@ export function ApiPeoplePage() {
       })}</ul>}
     </ApiQueryView>
     {people.data ? <div className="row"><Button size="sm" disabled={page <= 1} onClick={() => setPage((n) => Math.max(1, n - 1))}>Previous</Button><span className="small muted">Page {people.data.page}</span><Button size="sm" disabled={!people.data.hasNextPage} onClick={() => setPage((n) => n + 1)}>Next</Button></div> : null}
-    <section className="stack"><h2>Connection requests</h2><ApiQueryView query={connections} isEmpty={(items) => !items.some((connection) => connection.status === 'pending')} empty={{ title: 'No pending requests' }}>{(items) => <ul className="stack">{items.filter((connection) => connection.status === 'pending').map((connection) => <li key={connection.profileId} className="row-between"><span>{connection.direction === 'received' ? 'Incoming request' : connection.direction === 'sent' ? 'Outgoing request' : 'Pending connection'} · profile reference {connection.profileId}</span><span className="row">{connection.direction === 'received' ? <Button size="sm" variant="primary" pending={mutate.isPending} onClick={() => mutate.mutate({ id: connection.profileId, action: 'accept' })}>Accept</Button> : null}<Button size="sm" pending={mutate.isPending} onClick={() => mutate.mutate({ id: connection.profileId, action: 'remove' })}>{connection.direction === 'received' ? 'Decline' : 'Withdraw'}</Button></span></li>)}</ul>}</ApiQueryView></section>
+    <section className="stack"><h2>Connection requests</h2><ApiQueryView query={connections} isEmpty={(items) => !items.some((connection) => connection.status === 'pending')} empty={{ title: 'No pending requests' }}>{(items) => <ul className="stack">{items.filter((connection) => connection.status === 'pending').map((connection) => <li key={connection.profileId} className="row-between" data-testid="connection-request">{(() => { const who = connectionPerson(connection.profileId, people.data?.items, directory.data?.items); return <span className="stack" style={{ ['--gap' as string]: '2px' }}><span><strong>{who.name}</strong>{who.headline ? <span className="muted"> · {who.headline}</span> : null}</span><span className="small muted">{connection.direction === 'received' ? 'Incoming request' : connection.direction === 'sent' ? 'Outgoing request' : 'Pending connection'}{who.known ? '' : ' · this profile is not public'}</span></span>; })()}<span className="row">{connection.direction === 'received' ? <Button size="sm" variant="primary" pending={mutate.isPending} onClick={() => mutate.mutate({ id: connection.profileId, action: 'accept' })}>Accept</Button> : null}<Button size="sm" pending={mutate.isPending} onClick={() => mutate.mutate({ id: connection.profileId, action: 'remove' })}>{connection.direction === 'received' ? 'Decline' : 'Withdraw'}</Button></span></li>)}</ul>}</ApiQueryView></section>
     <ReportDialog open={!!reportId} onClose={() => setReportId(null)} targetName="profile" targetId={reportId ?? undefined} />
   </div></div>;
 }

@@ -1,4 +1,4 @@
-import { DEFAULT_TIMEOUT_MS, normaliseBaseUrl, parseDataMode, parsePositiveInt, type DataMode } from '@grooveli/frontend-domain/api';
+import { DEFAULT_TIMEOUT_MS, normaliseBaseUrl, parseDataMode, parsePositiveInt, parseRealtimeOrigin, type DataMode } from '@grooveli/frontend-domain/api';
 
 export type { DataMode };
 
@@ -58,4 +58,10 @@ export const cityConfig = {
   marketsFeedUrl: configuredMarketsFeedUrl ?? (dataMode === 'api' ? `${apiBaseUrl.replace(/\/$/, '')}/city/markets` : null),
   /** Billboard refresh interval (ms). Defaults: 30 s mock, 60 s API. */
   marketsRefreshMs: Math.max(15, Number(import.meta.env.VITE_MARKETS_REFRESH_SECONDS) || (dataMode === 'api' ? 60 : 30)) * 1000,
+  /**
+   * Backend origin for live presence (wss://…, origin only). The same-origin API proxy can't carry
+   * WebSockets, so the city connects straight to the backend with a one-time ticket. Unset: other
+   * players aren't shown (API mode); invalid: shown as a configuration problem.
+   */
+  realtimeOrigin: parseRealtimeOrigin(import.meta.env.VITE_REALTIME_ORIGIN, { production: !import.meta.env.DEV }),
 } as const;

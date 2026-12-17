@@ -3,7 +3,7 @@ import { type ThreeEvent } from '@react-three/fiber';
 import { PerspectiveCamera } from '@react-three/drei';
 import { ContactShadows } from '../interior/ContactShadows';
 import type { AvatarConfig, PublicHqProjection } from '@grooveli/frontend-domain/public';
-import { Avatar } from '../Avatar';
+import { PlayerCharacter } from '../characters/PlayerCharacter';
 import type { LabelPortal } from '../labels';
 import type { InputState } from '../Player';
 import { HQ_STATIONS, type Station } from '../../app/interiors';
@@ -133,6 +133,7 @@ function floorMat(m: HqMaterials, f: FloorFinish) {
 
 export interface HqOfficeProps {
   avatar: AvatarConfig;
+  playerModel?: boolean;
   hq: PublicHqProjection | null;
   input: MutableRefObject<InputState>;
   zoom: number;
@@ -146,7 +147,7 @@ export interface HqOfficeProps {
   labelPortal: LabelPortal;
 }
 
-export function HqOffice({ avatar, hq: hqIn, input, zoom, labels, reducedMotion, shadows, quality, shadowMap, onPick, onNearStation, labelPortal }: HqOfficeProps) {
+export function HqOffice({ avatar, playerModel, hq: hqIn, input, zoom, labels, reducedMotion, shadows, quality, shadowMap, onPick, onNearStation, labelPortal }: HqOfficeProps) {
   const hq = hqIn ?? DEMO_HQ;
   const org = hq.organization;
   const m = hqMaterials();
@@ -517,7 +518,7 @@ export function HqOffice({ avatar, hq: hqIn, input, zoom, labels, reducedMotion,
       </group>
 
       <group ref={rig.body}>
-        <Avatar avatar={avatar} motion={rig.motion} still={reducedMotion} />
+        <PlayerCharacter avatar={avatar} model={playerModel} motion={rig.motion} still={reducedMotion} />
         <mesh position-y={0.012} rotation-x={-PI / 2}>
           <circleGeometry args={[0.3, 24]} />
           <meshBasicMaterial color="#1c140c" transparent opacity={0.28} depthWrite={false} />

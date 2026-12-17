@@ -1,0 +1,62 @@
+{
+  "recordFormat": "Grooveli character provenance record v1 (docs/CHARACTER_ASSET_SPECIFICATION.md §20). null = not yet supplied; only the owner can supply it. Nothing here is a licence grant.",
+  "asset": "GRC-002.glb",
+  "sha256": "2c61ef325b62a6e4b3bb8e6ac30ae3c209e86f7861729b1b2b2b3cd0fac6cba3",
+  "bytes": 6532524,
+  "use": "Evaluation only (G06.3D). Not used by the city; shown only by the dev preview page with ?asset=GRC-002.",
+  "model": {
+    "tool": "Meshy AI",
+    "toolEvidence": "Mesh name in the file: 'Meshy_AI_Emerald_Suit_Character_Model_20261216_image-to-3d-texture'. The G06.3D brief also names Meshy.",
+    "method": "image-to-3d",
+    "generatedOn": "2026-12-16",
+    "generatedOnEvidence": "Date in the mesh name (20261216).",
+    "accountPlan": null,
+    "input": { "description": "Emerald suit character (probably the owner's emerald suit reference sheet; to be confirmed)", "source": null, "rights": null }
+  },
+  "rig": {
+    "tool": null,
+    "evidence": "41 joints with the 'mixamorig:' prefix (Mixamo naming convention), including 8 thumb joints. The rigging tool is not recorded in the file."
+  },
+  "animations": [
+    { "clip": "idle", "source": null, "licence": null, "modifications": null },
+    { "clip": "startwalk", "source": null, "licence": null, "modifications": "Not in place: the hips travel 1.430 m forward." },
+    { "clip": "walking", "source": null, "licence": null, "modifications": "In place; 39 frames (1.30 s)." },
+    { "clip": "stopwalk", "source": null, "licence": null, "modifications": "Not in place: the hips travel 1.685 m forward." }
+  ],
+  "export": {
+    "tool": "Khronos glTF Blender I/O v5.3.43 (from the file's asset.generator)",
+    "exportedOn": null,
+    "fileModified": "2026-12-16T18:16:31+01:00 (local copy; not necessarily the export time)",
+    "sourceFile": null,
+    "settings": "Not recorded. Observed: one scene, scale tracks on every bone, base colour JPEG + normal and metal-roughness PNG at 2048², no compression."
+  },
+  "history": [
+    "2026-12-16: generated with Meshy (image-to-3D) and exported through Blender (one export seen)."
+  ],
+  "licence": {
+    "basis": null,
+    "commercialUse": null,
+    "attribution": null,
+    "restrictions": null,
+    "evidence": null,
+    "termsReviewed": [
+      {
+        "terms": "Meshy Terms of Use",
+        "url": "https://www.meshy.ai/terms-of-use",
+        "lastUpdated": "2026-12-04",
+        "readOn": "2026-12-16",
+        "relevant": "§3.2: free-plan output is owned by Meshy and licensed to the customer under CC BY 4.0 with credit to Meshy; paid-plan customers own their output 'to the extent possible under applicable law'. §2.3/§3.1: 'Service Assets' (animations, character rigs, precomputed textures) are licensed royalty-free only as incorporated into the customer's output. §2.4: AI identifiers (watermarks, metadata) must not be removed. §7.2: output may not qualify for IP protection and is not guaranteed unique.",
+        "whichApplies": null
+      }
+    ]
+  },
+  "recordedBy": null,
+  "open": [
+    "Meshy account plan on 2026-12-16 (decides CC BY 4.0 with credit vs customer-owned output).",
+    "The input image: which file, who made it, and the rights to use it as a generation input.",
+    "Rigging tool (Meshy auto-rig, Mixamo or other).",
+    "Source of each animation clip and its terms; Adobe's Mixamo terms could not be read from this environment.",
+    "The Blender source file and export settings.",
+    "Who recorded this information, and when."
+  ]
+}

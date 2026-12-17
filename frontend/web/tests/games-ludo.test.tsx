@@ -370,6 +370,19 @@ describe('ludo screen', () => {
     expect(screen.getByTestId('ludo-die')).toHaveAttribute('data-value', '6');
   });
 
+  it('walks a moved token square by square to where the server put it, then settles', async () => {
+    await open(session(TWO.views[4]!, { seq: 4 }));
+    const before = token('yellow-0').style.left + token('yellow-0').style.top;
+    svc.getSession = vi.fn(async () => session(TWO.views[5]!, { seq: 5 })); // yellow 0 → 4
+    await act(async () => void (await qc.refetchQueries()));
+    expect(token('yellow-0')).toHaveClass('is-stepping');
+    const midway = token('yellow-0').style.left + token('yellow-0').style.top;
+    await waitFor(() => expect(token('yellow-0')).not.toHaveClass('is-stepping'), { timeout: 3000 });
+    const final = token('yellow-0').style.left + token('yellow-0').style.top;
+    expect(final).not.toBe(before);
+    expect(midway).not.toBe(final); // it was still on its way, not already at the destination
+  });
+
   it('clears a selection made on an older position when a newer one arrives', async () => {
     await open(session(TWO.views[6]!, { seq: 6 }));
     await press(token('red-0'));
@@ -470,9 +483,23 @@ describe('results', () => {
     expect(screen.getByTestId('result-players')).not.toHaveTextContent(/2nd|second|place/i);
     expect(screen.queryByTestId('dice-panel')).toBeNull();
     expect(screen.getByTestId('player-red')).toHaveTextContent('4 of 4 home');
+    expect(screen.queryByTestId('ludo-fireworks')).toBeNull(); // opened after the end: no replay
     r.unmount();
     qc.clear();
     expect(L.summariseLudoResult(finished(ADA), ADA)).toMatchObject({ headline: 'You lost', detail: 'Me (Red) brought all four tokens home first.', winner: 'red' });
+  });
+
+  it('sets off fireworks for the winner when the game ends while the board is open, once', async () => {
+    state.userId = ME;
+    await open(session(HOME.views.at(-2)!, { seq: 99 }));
+    expect(screen.queryByTestId('ludo-fireworks')).toBeNull();
+    svc.getSession = vi.fn(async () => finished(ME));
+    await act(async () => void (await qc.refetchQueries()));
+    const fw = await screen.findByTestId('ludo-fireworks');
+    expect(fw).toHaveTextContent('You win!');
+    expect(fw).toHaveTextContent('Red brought every token home');
+    expect(fw).toHaveAttribute('aria-hidden', 'true');
+    await waitFor(() => expect(screen.queryByTestId('ludo-fireworks')).toBeNull(), { timeout: 6000 });
   });
 
   it('names the winning colour in practice, explains last player standing, and a practice game ended early', () => {

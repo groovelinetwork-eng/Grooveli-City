@@ -5,9 +5,10 @@
  *
  * Rate limits (backend/api/src/common/throttle.guard.ts + @nestjs/throttler 6.8):
  * signed-in requests are counted per user AND per endpoint, 120 per 60 s by
- * default, in one in-memory store. Polling one session every 2.5 s is 24 per
- * minute on GET /games/sessions/{id}; every open tab of the same account adds
- * its own 24, so five tabs on the same game reach the limit. The scheduler
+ * default, in one in-memory store. Polling one session every 2.5 s (1.2 s while
+ * another player is to move) is 24–50 per minute on GET /games/sessions/{id};
+ * every open tab of the same account adds its own, so three tabs on the same
+ * game can reach the limit. The scheduler
  * therefore backs off on 429 (honouring Retry-After) and pauses hidden tabs.
  */
 import { isApiError, type ApiError } from './errors';
@@ -38,6 +39,12 @@ export const isStaleSession = (current: GameSession | undefined, incoming: GameS
 // ── Polling ────────────────────────────────────────────────────────────────
 /** Waiting and active multiplayer sessions refresh every 2.5 s (brief: 2–3 s). */
 export const GAME_POLL_MS = 2_500;
+/**
+ * An active game in which another player is to move refreshes faster, so their
+ * move shows about a second after it is made. 50 requests a minute per tab on
+ * GET /games/sessions/{id}: two tabs on the same game stay under the 120/min limit.
+ */
+export const GAME_POLL_OPPONENT_MS = 1_200;
 /** While the live channel is connected, HTTP polling only backs it up. */
 export const GAME_POLL_WITH_REALTIME_MS = 15_000;
 export const GAME_POLL_MAX_BACKOFF_MS = 30_000;
@@ -104,7 +111,9 @@ export function gamePollInterval(session: GameSession | undefined, backoff: Poll
   // No data yet: only a failed first load is retried here (with backoff); the load itself is a fetch.
   if (!session) return backoff.failures > 0 ? backoff.delay(GAME_POLL_MS) : false;
   if (!sessionNeedsPolling(session)) return false;
-  return backoff.delay(realtimeConnected ? GAME_POLL_WITH_REALTIME_MS : GAME_POLL_MS);
+  if (realtimeConnected) return backoff.delay(GAME_POLL_WITH_REALTIME_MS);
+  const waitingOnOthers = session.status === 'active' && session.play !== null && session.play !== undefined && !session.play.myTurn;
+  return backoff.delay(waitingOnOthers ? GAME_POLL_OPPONENT_MS : GAME_POLL_MS);
 }
 
 // ── Actions ────────────────────────────────────────────────────────────────

@@ -13,6 +13,8 @@ import type { PublicHqProjection } from '@grooveli/frontend-domain/public';
 export interface InteriorProps {
   kind: InteriorKind;
   avatar: AvatarConfig;
+  /** GRC-001 instead of the saved look (see characters/flags.ts). */
+  playerModel?: boolean;
   brand?: { color: string; name: string };
   labels: boolean;
   onPick: (s: Station) => void;
@@ -36,6 +38,7 @@ export function Interior(props: InteriorProps) {
     return (
       <HqOffice
         avatar={props.avatar}
+        playerModel={props.playerModel}
         hq={props.hq ?? null}
         input={props.input}
         zoom={props.zoom}
@@ -54,6 +57,7 @@ export function Interior(props: InteriorProps) {
     return (
       <AiCenter
         avatar={props.avatar}
+        playerModel={props.playerModel}
         visitor={props.visitor ?? { name: 'Guest', level: null, levelProgress: null, guest: true }}
         input={props.input}
         zoom={props.zoom}
@@ -69,7 +73,7 @@ export function Interior(props: InteriorProps) {
     );
   }
   if (props.kind === 'apartment') {
-    return <Apartment avatar={props.avatar} input={props.input} labels={props.labels} reducedMotion={props.reducedMotion} shadows={props.shadows} onPick={props.onPick} onNearStation={props.onNearStation} labelPortal={props.labelPortal} />;
+    return <Apartment avatar={props.avatar} playerModel={props.playerModel} input={props.input} labels={props.labels} reducedMotion={props.reducedMotion} shadows={props.shadows} onPick={props.onPick} onNearStation={props.onNearStation} labelPortal={props.labelPortal} />;
   }
   return null;
 }

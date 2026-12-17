@@ -12,8 +12,11 @@ import { Badge, Button } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/widgets';
 import { ChessPieceIcon } from '@/components/games/chess/chess-pieces';
 import {
+  capturedBy,
+  CHESS_PIECE_NAME,
   displayClockMs,
   formatClock,
+  otherSide,
   seatPlayer,
   SIDE_LABEL,
   sideToMove,
@@ -132,6 +135,7 @@ export function PlayerPanel({ session, side, viewerId, position }: { session: Bo
           {practice ? 'You play both sides' : `${SIDE_LABEL[side]}${you ? ' · you' : ''}`}
           {offered ? ' · offered a draw' : ''}
         </span>
+        <CapturedTray session={session} side={side} />
       </div>
       {toMove ? (
         <Badge tone="primary">
@@ -140,6 +144,60 @@ export function PlayerPanel({ session, side, viewerId, position }: { session: Bo
       ) : null}
       <ClockFace session={session} side={side} />
     </div>
+  );
+}
+
+/**
+ * Opponent pieces this side has taken, read from the server's position:
+ * chess shows the taken pieces (most valuable first) and their points,
+ * draughts the number of discs taken. Shown from the first capture on.
+ */
+export function CapturedTray({ session, side }: { session: BoardSession; side: Side }) {
+  const taken = capturedBy(session, side);
+  if (!taken) return null;
+  const victim = otherSide(side);
+  const label =
+    taken.total === 0
+      ? `${SIDE_LABEL[side]} has not taken any pieces yet`
+      : session.gameId === 'chess'
+        ? `${SIDE_LABEL[side]} has taken ${taken.pieces.map((p) => `${p.count} ${CHESS_PIECE_NAME[p.type]}${p.count > 1 ? 's' : ''}`).join(', ')}`
+        : `${SIDE_LABEL[side]} has taken ${taken.total} ${taken.total === 1 ? 'piece' : 'pieces'}`;
+  return (
+    <span className={`match-captured${taken.total === 0 ? ' is-empty' : ''}`} data-testid={`captured-${side}`} aria-label={label} role="img">
+      {taken.total === 0 ? (
+        <span className="match-captured-none" aria-hidden="true">
+          No captures
+        </span>
+      ) : session.gameId === 'chess' ? (
+        <>
+          {taken.pieces.map((p) => (
+            <span key={p.type} className="match-captured-group" aria-hidden="true">
+              {Array.from({ length: p.count }, (_, i) => (
+                <span key={i} className="match-captured-piece">
+                  <ChessPieceIcon piece={{ colour: victim, type: p.type }} />
+                </span>
+              ))}
+            </span>
+          ))}
+          <span className="match-captured-count" aria-hidden="true">
+            +{taken.points}
+          </span>
+        </>
+      ) : (
+        <>
+          <span className="match-captured-piece is-disc" aria-hidden="true">
+            <svg viewBox="0 0 100 100" className={`dp ${victim === 'w' ? 'dp-w' : 'dp-b'}`} focusable="false">
+              <circle className="dp-edge" cx="50" cy="55" r="38" />
+              <circle className="dp-face" cx="50" cy="48" r="38" />
+              <circle className="dp-ring" cx="50" cy="48" r="27" />
+            </svg>
+          </span>
+          <span className="match-captured-count" aria-hidden="true">
+            × {taken.total} taken
+          </span>
+        </>
+      )}
+    </span>
   );
 }
 

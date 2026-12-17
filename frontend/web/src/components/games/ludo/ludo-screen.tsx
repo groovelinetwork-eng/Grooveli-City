@@ -20,6 +20,8 @@ import { GameShell, GameStateFrame } from '@/components/games/game-shell';
 import { MatchActions, MatchResultCard, PlayerAvatar, SeatClock, SyncStatus } from '@/components/games/multiplayer/match-parts';
 import { ColourSwatch, LudoBoardArt, placeSummary, TokenLayer, type BoardToken } from '@/components/games/ludo/ludo-board';
 import { LudoDice } from '@/components/games/ludo/ludo-dice';
+import { LudoFireworks } from '@/components/games/ludo/ludo-fireworks';
+import { useReducedMotion } from '@/lib/hooks/use-reduced-motion';
 import { GAME_COPY, gamePath } from '@/lib/games/catalogue';
 import { useGameActions } from '@/lib/games/hooks';
 import {
@@ -33,8 +35,11 @@ import {
   isPractice,
   EMBLEM_LABEL,
   lastActionText,
+  LUDO_STEP_MS,
   ludoTopology,
   ludoTurnText,
+  ludoWalk,
+  ludoWinner,
   placeTokens,
   summariseLudoResult,
   tokenLabel,
@@ -170,12 +175,46 @@ function LudoPlay({ session, viewerId, fetching, refreshError, onRefresh, justSt
 
   const placed = useMemo(() => placeTokens(topo, board, turns), [topo, board, turns]);
   const last = board.last;
-  const tokens: BoardToken[] = placed.map((t) => ({
-    ...t,
-    movable: phase === 'move' && t.colour === toMove && movable.has(t.token),
-    selected: t.colour === toMove && selected === t.token,
-    lastMoved: !!last && last.seat === t.colour && last.token === t.token && last.to === t.position,
-  }));
+
+  // Walk the moved token square by square (display only: the server's position is already final).
+  const reducedMotion = useReducedMotion();
+  const walk = useMemo(() => ludoWalk(topo, board, turns), [topo, board, turns]);
+  const [walkSeen, setWalkSeen] = useState(play.seq);
+  const [walkStep, setWalkStep] = useState<{ seq: number; step: number } | null>(null);
+  if (play.seq !== walkSeen) {
+    setWalkSeen(play.seq);
+    setWalkStep(walk && play.seq > walkSeen && !reducedMotion && walk.points.length > 1 ? { seq: play.seq, step: 0 } : null);
+  }
+  const walking = walk && walkStep && walkStep.seq === play.seq && walkStep.step < walk.points.length - 1 ? walkStep.step : null;
+  useEffect(() => {
+    if (walking === null || !walk) return;
+    const timer = setTimeout(() => setWalkStep((s) => (s && s.seq === play.seq ? { ...s, step: s.step + 1 } : s)), walking === 0 ? 40 : LUDO_STEP_MS);
+    return () => clearTimeout(timer);
+  }, [walking, walk, play.seq]);
+  const landing = walk ? walk.points[walk.points.length - 1]! : null;
+
+  const tokens: BoardToken[] = placed.map((t) => {
+    const isWalker = walking !== null && walk && t.colour === walk.colour && t.token === walk.token;
+    const isCaptured = walking !== null && walk && landing && walk.captured.some((c) => c.colour === t.colour && c.token === t.token);
+    return {
+      ...t,
+      ...(isWalker ? { at: walk.points[walking]!, scale: 0.8, sharing: 0, stepping: true } : null),
+      ...(isCaptured ? { at: landing, scale: 0.8, sharing: 0 } : null),
+      movable: phase === 'move' && t.colour === toMove && movable.has(t.token),
+      selected: t.colour === toMove && selected === t.token,
+      lastMoved: !!last && last.seat === t.colour && last.token === t.token && last.to === t.position,
+    };
+  });
+
+  // Fireworks for the winner when the game ends while this screen is open.
+  const winner = ludoWinner(session);
+  const [celebrate, setCelebrate] = useState(false);
+  const celebrated = useRef(session.status === 'finished');
+  useEffect(() => {
+    if (session.status !== 'finished' || celebrated.current) return;
+    celebrated.current = true;
+    if (winner) setCelebrate(true);
+  }, [session.status, winner]);
 
   const can = gameActions(session, viewerId);
   const stillPlaying = viewerStillPlaying(session);
@@ -235,6 +274,7 @@ function LudoPlay({ session, viewerId, fetching, refreshError, onRefresh, justSt
       <div className="ludo-board" role="group" aria-label={`Ludo board. ${inPlay.map((c) => `${COLOUR_LABEL[c]}: ${placeSummary(board, c, topo)}`).join('. ')}.`} data-testid="ludo-board">
         <LudoBoardArt topo={topo} inPlay={board.colours.filter((c) => !board.outColours.includes(c))} turns={turns} />
         <TokenLayer tokens={tokens} topo={topo} locked={locked} onPick={pick} />
+        {celebrate && winner ? <LudoFireworks colour={winner} winnerName={who(session, winner, viewerId)} allHome={play.result?.reason === 'all-tokens-home'} reducedMotion={reducedMotion} onDone={() => setCelebrate(false)} /> : null}
       </div>
     </div>
   );
