@@ -514,6 +514,17 @@
 .match-captured-group {
   display: inline-flex;
 }
+/* Taken pieces sit on a light chip so dark pieces stay visible on dark panels. */
+.match-captured:not(.is-empty) .match-captured-group,
+.match-captured-piece.is-disc {
+  padding: 1px 4px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 88%);
+  box-shadow: 0 0 0 1px rgb(11 21 48 / 18%);
+}
+.match-captured-piece.is-disc {
+  box-sizing: content-box;
+}
 .match-captured-piece {
   display: inline-block;
   width: 18px;
@@ -1571,6 +1582,19 @@ button.ludo-token:focus-visible {
   border: 1px solid var(--g-border);
   border-radius: var(--g-radius-sm);
   cursor: pointer;
+}
+/* Other players (a list, not a fieldset): no browser list indent or bullets; rows aren't labels. */
+ul.hub-picker-others {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.hub-picker-others .hub-picker-row {
+  cursor: default;
+}
+.hub-picker-others .hub-picker-name {
+  flex: 1;
+  min-width: 0;
 }
 .hub-picker-row.is-checked {
   border-color: var(--g-primary);
