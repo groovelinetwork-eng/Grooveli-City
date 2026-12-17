@@ -80,7 +80,8 @@ export function useLivePresence({
       origin: origin.origin,
       getTicket: (signal) => createPresenceTicket(cityApiClient, signal),
       onPeople: (list) => people.current(list),
-      onState: setState,
+      // 'closed' only follows our own close() (unmount, sign-out): the next state comes from the next connection.
+      onState: (next) => next !== 'closed' && setState(next),
     });
     connection.current = conn;
     return () => {
