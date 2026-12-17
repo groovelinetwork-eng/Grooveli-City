@@ -3,7 +3,7 @@ import { useThree } from '@react-three/fiber';
 import { useActiveFrame } from './sceneActive';
 import type { Group, OrthographicCamera } from 'three';
 import type { AvatarConfig } from '@grooveli/frontend-domain/public';
-import { Avatar } from './Avatar';
+import { PlayerCharacter } from './characters/PlayerCharacter';
 import { PERSON_SCALE } from './Ambient';
 import { CAMERA, CAMERA_OFFSET, SPIN_SPEED, effectiveZoom, type CityView } from './camera';
 import { inputToWorld, seek, step } from '../world/movement';
@@ -33,6 +33,7 @@ const QUARTER = Math.PI / 2;
  */
 export function Player({
   avatar,
+  playerModel,
   player,
   input,
   focus,
@@ -44,6 +45,8 @@ export function Player({
   onAssist,
 }: {
   avatar: AvatarConfig;
+  /** GRC-001 instead of the saved look (see characters/flags.ts). */
+  playerModel?: boolean;
   player: MutableRefObject<PlayerState>;
   input: MutableRefObject<InputState>;
   /** Camera look-at point, shared with the sun so shadows follow the view. */
@@ -152,5 +155,5 @@ export function Player({
     }
   });
 
-  return <Avatar ref={ref} avatar={avatar} highlight scale={PERSON_SCALE} motion={motion} still={reducedMotion} />;
+  return <PlayerCharacter ref={ref} avatar={avatar} model={playerModel} highlight scale={PERSON_SCALE} motion={motion} still={reducedMotion} />;
 }

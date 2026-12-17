@@ -13,4 +13,8 @@ interface ImportMetaEnv {
   readonly VITE_MARKETS_FEED_URL?: string;
   /** Billboard refresh interval in seconds (min 15). */
   readonly VITE_MARKETS_REFRESH_SECONDS?: string;
+  /** Character models: "off" keeps the procedural player; anything else (default) renders GRC-001 as the player. */
+  readonly VITE_CHARACTER_MODELS?: string;
+  /** Backend origin for live presence (wss://api-host; ws://localhost:4000 in development). Unset: no live players. */
+  readonly VITE_REALTIME_ORIGIN?: string;
 }

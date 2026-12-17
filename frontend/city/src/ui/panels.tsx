@@ -10,6 +10,7 @@ import { eventsIn, type WorldData } from '../services/world-data';
 import { PLACED_BUILDINGS, type Interactable, type PlacedBuilding } from '../world/layout';
 import { Panel, SimTag, WebLink } from './Panel';
 import { CITY_API_MODE, CITY_CAREER_FIXTURES_PENDING, PENDING_TEXT, PENDING_TITLE } from '../app/liveData';
+import { livePresenceText, type LivePresenceView } from '../app/livePresence';
 
 /** Used only for career guidance that has no supported public city endpoint. */
 export function PendingNotice({ children }: { children?: ReactNode }) {
@@ -786,13 +787,69 @@ export function PlacesPanel({ onClose, onTravel, onGames }: { onClose: () => voi
   );
 }
 
-export function PeoplePanel({ people, onClose }: { people: PresenceProjection[]; onClose: () => void }) {
+const PRESENCE_STATUS_TEXT: Record<PresenceProjection['status'], string> = { exploring: 'exploring', 'at-event': 'at an event', 'in-building': 'inside a building', idle: 'standing by' };
+
+function livePresenceExplanation(view: LivePresenceView): string {
+  switch (view) {
+    case 'not-configured':
+      return 'Live players need the realtime address to be configured for this deployment. No players are shown, and none are simulated.';
+    case 'misconfigured':
+      return "The realtime address configured for this deployment isn't valid, so live players can't be shown.";
+    case 'guest':
+    case 'signed-out':
+      return 'Sign in to see the other players in the city and let them see you.';
+    case 'replaced':
+      return 'You opened the city in another tab or on another device, and players are shown there. Reload this tab to see them here.';
+    case 'unavailable':
+      return "This Grooveli server doesn't offer live players yet.";
+    case 'failed':
+    case 'closed':
+      return "We couldn't reach the live player service. Reload the page to try again.";
+    default:
+      return 'Connecting to the other players…';
+  }
+}
+
+export function PeoplePanel({ people, presence = 'mock', signInHref, onClose }: { people: PresenceProjection[]; presence?: LivePresenceView; signInHref?: string; onClose: () => void }) {
   if (CITY_API_MODE) {
+    const open = presence === 'open';
+    const sorted = [...people].sort((a, b) => a.displayName.localeCompare(b.displayName));
     return (
-      <Panel title="People nearby" onClose={onClose}>
-        <PendingNotice>Live presence needs a realtime backend that doesn&apos;t exist yet, so no people are listed. Figures walking in the city are ambient decoration.</PendingNotice>
+      <Panel title="Players in the city" subtitle={open ? `${people.length} online now` : (livePresenceText(presence, people.length) ?? undefined)} onClose={onClose}>
+        {open ? (
+          sorted.length ? (
+            <ul className="list people-list" data-testid="live-people">
+              {sorted.map((p) => (
+                <li key={p.id} className="people-row">
+                  <span>
+                    <strong>{p.displayName}</strong> <span className="muted small">· {getDistrict(p.district).name} · {PRESENCE_STATUS_TEXT[p.status]}</span>
+                  </span>
+                  <a className="city-btn city-btn-sm" href={webHref({ type: 'invitePlayer', profileId: p.id, name: p.displayName })} data-testid={`invite-${p.id}`}>
+                    Invite to play <span aria-hidden="true">↗</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="small muted">No other players are in the city right now, or they have hidden their presence.</p>
+          )
+        ) : (
+          <p className="notice small" role="status">
+            {livePresenceExplanation(presence)}
+          </p>
+        )}
+        <p className="small muted">
+          Invitations open the Grooveli Games Hub. Grooveli only lets you invite your connections; for anyone else it shows a Connect button first. Who can see you here follows your presence visibility setting.
+        </p>
         <div className="btn-col">
+          {(presence === 'guest' || presence === 'signed-out') && signInHref ? (
+            <WebLink href={signInHref} primary>
+              Sign in
+            </WebLink>
+          ) : null}
+          <WebLink href={webHref({ type: 'openGames' })}>Games Hub</WebLink>
           <WebLink href={webHref({ type: 'openSocial' })}>Events & communities</WebLink>
+          <WebLink href={webHref({ type: 'openPrivacy' })}>My visibility & privacy</WebLink>
         </div>
       </Panel>
     );
@@ -800,8 +857,8 @@ export function PeoplePanel({ people, onClose }: { people: PresenceProjection[];
   return (
     <Panel title="People nearby" subtitle={<SimTag>Simulated presence — not live players</SimTag>} onClose={onClose}>
       <p className="small muted">
-        Live multiplayer needs a realtime backend that doesn&apos;t exist yet. These people are generated locally so you can preview what a busy city feels
-        like.
+        Demo mode: these people are generated locally so you can preview what a busy city feels like. With the live Grooveli service, signed-in players see
+        each other here.
       </p>
       <ul className="list">
         {people.map((p) => (

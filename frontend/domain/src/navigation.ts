@@ -135,6 +135,10 @@ export function intentToPath(intent: CityIntent): string {
     }
     case 'openGameHistory':
       return '/games/history';
+    case 'invitePlayer': {
+      if (!GAME_LINK_ID.test(intent.profileId)) throw new Error('Unsafe id in navigation intent');
+      return `/games${q({ invite: intent.profileId, name: intent.name.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 100) || undefined })}`;
+    }
   }
 }
 

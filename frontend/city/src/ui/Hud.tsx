@@ -99,6 +99,7 @@ export function HudButton({ onClick, label, children, pressed }: { onClick: () =
 }
 
 /** People button: count + SIM badge; the accessible name states the people are simulated. */
-export function PresenceChip({ count, onClick }: { count: number; onClick: () => void }) {
+export function PresenceChip({ count, live = false, onClick }: { count: number; live?: boolean; onClick: () => void }) {
+  if (live) return <RoundButton label={`${count} ${count === 1 ? 'player' : 'players'} online in the city. Open people panel.`} icon="people" onClick={onClick} badge={<>{count}</>} />;
   return <RoundButton label={`${count} simulated people nearby. Open people panel.`} icon="people" onClick={onClick} badge={<>{count} SIM</>} />;
 }

@@ -270,7 +270,7 @@ export interface LeaveResult {
   status: 'left' | 'cancelled';
 }
 export interface RealtimeTicket {
-  /** Single use, 60 s, games channel only. Never store or log it. */
+  /** Single use, 60 s, for the channel it was requested for (games or presence). Never store or log it. */
   ticket: string;
   expiresAt: string;
 }

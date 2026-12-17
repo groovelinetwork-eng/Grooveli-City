@@ -38,4 +38,5 @@ export * from './social';
 export * from './games';
 export * from './games-sync';
 export * from './games-realtime';
+export * from './presence-realtime';
 export type { OperationInfo } from './operation-info';

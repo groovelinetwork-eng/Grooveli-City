@@ -24,6 +24,8 @@ import type { BoardModel } from '../services/markets';
 
 export interface CityCanvasProps {
   avatar: AvatarConfig;
+  /** Render the player as GRC-001 (characters/flags.ts playerUsesModel); otherwise the saved look. */
+  playerModel?: boolean;
   quality: Quality;
   night: boolean;
   labels: boolean;
@@ -180,9 +182,10 @@ export default function CityCanvas(props: CityCanvasProps) {
               markets={props.markets}
             />
             <Ambient pedestrians={quality.pedestrians} vehicles={quality.vehicles} reducedMotion={props.reducedMotion} night={night} />
-            <PresenceAvatars people={props.people} labels={props.labels && !interior} labelPortal={labelLayer} player={props.player} />
+            <PresenceAvatars people={props.people} labels={props.labels && !interior} labelPortal={labelLayer} player={props.player} reducedMotion={props.reducedMotion} />
             <Player
               avatar={props.avatar}
+              playerModel={props.playerModel}
               player={props.player}
               input={props.input}
               focus={focus}
@@ -202,6 +205,7 @@ export default function CityCanvas(props: CityCanvasProps) {
             <Interior
               kind={interior.kind}
               avatar={props.avatar}
+              playerModel={props.playerModel}
               brand={interior.brand}
               labels={props.labels}
               onPick={props.onStation}

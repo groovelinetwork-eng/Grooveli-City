@@ -143,6 +143,8 @@ export interface BoardToken extends PlacedToken {
   movable: boolean;
   selected: boolean;
   lastMoved: boolean;
+  /** Walking square by square after a move (shorter, linear transition). */
+  stepping?: boolean;
 }
 
 interface TokenLayerProps {
@@ -158,7 +160,7 @@ export function TokenLayer({ tokens, topo, locked, onPick }: TokenLayerProps) {
     <div className="ludo-token-layer">
       {tokens.map((t) => {
         const style = { left: `${(t.at.x / 15) * 100}%`, top: `${(t.at.y / 15) * 100}%`, ['--s' as string]: t.scale } as CSSProperties;
-        const cls = `ludo-token is-${t.colour}${t.movable ? ' is-movable' : ''}${t.selected ? ' is-selected' : ''}${t.lastMoved ? ' is-last' : ''}${t.sharing ? ' is-sharing' : ''}`;
+        const cls = `ludo-token is-${t.colour}${t.movable ? ' is-movable' : ''}${t.selected ? ' is-selected' : ''}${t.lastMoved ? ' is-last' : ''}${t.sharing ? ' is-sharing' : ''}${t.stepping ? ' is-stepping' : ''}`;
         const key = `${t.colour}-${t.token}`;
         if (!t.movable) {
           return (

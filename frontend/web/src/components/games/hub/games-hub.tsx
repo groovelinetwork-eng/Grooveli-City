@@ -14,7 +14,7 @@
  * No 3D scene is loaded; the city is one link away. Nothing here invents
  * activity: no ratings, leaderboards, player counts or statistics.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button, LinkButton, MockNotice } from '@/components/ui/primitives';
 import { HubHeroArt } from '@/components/games/arena/arena-art';
@@ -27,7 +27,7 @@ import { MyGames } from '@/components/games/hub/my-games';
 import { useOptionalAuth } from '@/lib/auth/api-auth';
 import { useCityHref } from '@/lib/city-link';
 import { config } from '@/lib/config';
-import { FRIEND_GAMES } from '@/lib/games/hub';
+import { FRIEND_GAMES, parseInviteParams } from '@/lib/games/hub';
 import { useGameInvitations, useMyGameSessions } from '@/lib/games/hooks';
 import { useGamesAvailability } from '@/lib/games/use-game-availability';
 
@@ -104,12 +104,26 @@ export function GamesHub() {
   const { availability } = useGamesAvailability();
   const cityHref = useCityHref({ district: 'plaza' });
   const [inviting, setInviting] = useState(false);
+  const [invitePerson, setInvitePerson] = useState<{ id: string; name: string } | null>(null);
   const api = config.dataMode === 'api';
   const viewerId = api && auth?.status === 'authenticated' ? (auth.session?.user.id ?? '') : '';
   const signedOut = api && (auth?.status === 'anonymous' || auth?.status === 'expired');
   // Session not known yet (API mode): hold the panels' place so the catalogue doesn't jump when they arrive.
   const authPending = api && !viewerId && !signedOut;
   const canInvite = FRIEND_GAMES.some((g) => availability(g).kind === 'available');
+
+  // "Invite to play" from the 3D city: /games?invite=<profileId>&name=<display name>.
+  useEffect(() => {
+    if (!viewerId) return;
+    const person = parseInviteParams(window.location.search);
+    if (!person) return;
+    setInvitePerson(person);
+    setInviting(true);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('invite');
+    url.searchParams.delete('name');
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  }, [viewerId]);
 
   return (
     <div className="container section game-page hub-page">
@@ -197,7 +211,14 @@ export function GamesHub() {
         </div>
         <GamesCatalogue />
       </section>
-      {viewerId ? <InviteFriendsDialog open={inviting} onClose={() => setInviting(false)} /> : null}
+      {viewerId ? <InviteFriendsDialog
+          open={inviting}
+          initialPerson={invitePerson}
+          onClose={() => {
+            setInviting(false);
+            setInvitePerson(null);
+          }}
+        /> : null}
     </div>
   );
 }

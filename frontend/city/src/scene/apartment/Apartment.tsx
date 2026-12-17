@@ -5,7 +5,7 @@ import { PerspectiveCamera } from '@react-three/drei';
 import { ContactShadows } from '../interior/ContactShadows';
 import * as THREE from 'three';
 import type { AvatarConfig } from '@grooveli/frontend-domain/public';
-import { Avatar } from '../Avatar';
+import { PlayerCharacter } from '../characters/PlayerCharacter';
 import type { LabelPortal } from '../labels';
 import type { InputState } from '../Player';
 import { APARTMENT_STATIONS, type Station } from '../../app/interiors';
@@ -105,6 +105,7 @@ function Wall({ m, length, axis }: { m: ApartmentMaterials; length: number; axis
 
 export function Apartment({
   avatar,
+  playerModel,
   input,
   labels,
   reducedMotion,
@@ -114,6 +115,7 @@ export function Apartment({
   labelPortal,
 }: {
   avatar: AvatarConfig;
+  playerModel?: boolean;
   input: MutableRefObject<InputState>;
   labels: boolean;
   reducedMotion: boolean;
@@ -348,7 +350,7 @@ export function Apartment({
       </mesh>
 
       <group ref={body}>
-        <Avatar avatar={avatar} motion={motion} still={reducedMotion} />
+        <PlayerCharacter avatar={avatar} model={playerModel} motion={motion} still={reducedMotion} />
         <mesh position-y={0.008} rotation-x={-Math.PI / 2}>
           <circleGeometry args={[0.3, 24]} />
           <meshBasicMaterial color="#2a1608" transparent opacity={0.28} depthWrite={false} />

@@ -52,6 +52,20 @@ export function useSocialPeople(search: PeopleSearch) {
   return useSocialQuery((userId) => socialQueries.people(getSocialService(), userId, search));
 }
 
+/**
+ * Name and headline for a connection, looked up in the people directory
+ * (`GET /social/people`; there is no get-profile-by-id endpoint). People who
+ * are not discoverable, or are beyond the lookup page, fall back to a neutral
+ * label instead of showing an internal id.
+ */
+export function connectionPerson(profileId: string, ...directories: readonly (readonly { id: string; name: string; headline: string }[] | undefined)[]): { name: string; headline: string | null; known: boolean } {
+  for (const list of directories) {
+    const hit = list?.find((p) => p.id === profileId);
+    if (hit) return { name: hit.name.trim() || 'Grooveli member', headline: hit.headline.trim() || null, known: true };
+  }
+  return { name: 'Grooveli member', headline: null, known: false };
+}
+
 export function useSocialConnections() {
   return useSocialQuery((userId) => socialQueries.connections(getSocialService(), userId));
 }

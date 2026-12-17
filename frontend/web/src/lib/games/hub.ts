@@ -261,6 +261,36 @@ export function connectedFriends(connections: readonly ApiConnection[], people: 
   return { friends, connectedIds };
 }
 
+/** Players in the directory who are not connections yet, with any pending request between you. */
+export interface DirectoryPlayer {
+  id: string;
+  name: string;
+  headline: string;
+  relation: 'none' | 'sent' | 'received';
+}
+export function directoryPlayers(connections: readonly ApiConnection[], people: readonly SocialProfile[], viewerId: string): DirectoryPlayer[] {
+  const byId = new Map(connections.map((c) => [c.profileId, c]));
+  return people
+    .filter((p) => p.id !== viewerId && byId.get(p.id)?.status !== 'connected')
+    .map((p) => {
+      const c = byId.get(p.id);
+      return { id: p.id, name: p.name, headline: p.headline, relation: c ? (c.direction === 'received' ? 'received' : 'sent') : 'none' } as DirectoryPlayer;
+    });
+}
+
+/**
+ * The player named by an "Invite to play" link from the 3D city
+ * (`?invite=<profileId>&name=<display name>`), or null. The id is only a
+ * preselection: the picker keeps it only if that player is a connection.
+ */
+export function parseInviteParams(search: string): { id: string; name: string } | null {
+  const params = new URLSearchParams(search);
+  const id = params.get('invite')?.trim() ?? '';
+  if (!/^[\w-]{1,64}$/.test(id)) return null;
+  const name = (params.get('name') ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 100);
+  return { id, name };
+}
+
 // ── Deep links ─────────────────────────────────────────────────────────────
 export type InviteLinkState =
   | { kind: 'pending'; invitation: GameInvitation }

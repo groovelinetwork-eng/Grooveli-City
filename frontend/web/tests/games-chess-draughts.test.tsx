@@ -295,6 +295,8 @@ describe('chess screen', () => {
     expect(within(screen.getByTestId('player-b')).getByText('Black · you')).toBeInTheDocument();
     expect(screen.getByTestId('move-history')).toHaveTextContent('e4');
     expect(screen.getByTestId('clock-w')).toHaveTextContent('10:00');
+    expect(screen.getByTestId('captured-w')).toHaveAccessibleName('White has not taken any pieces yet');
+    expect(screen.getByTestId('captured-b')).toHaveTextContent('No captures');
   });
 
   it('marks only the server’s legal destinations and sends one move with the seq on screen', async () => {
@@ -501,6 +503,7 @@ describe('international draughts screen', () => {
     expect(sq(31)).toHaveAccessibleName('Square 31, White man, can move');
     expect(sq(20)).toHaveAccessibleName('Square 20, Black man');
     expect(screen.getByText('International Draughts', { selector: 'h1' })).toBeInTheDocument();
+    expect(screen.getByTestId('captured-w')).toHaveAccessibleName('White has not taken any pieces yet');
   });
 
   it('shows Black’s side at the bottom for the Black player', async () => {

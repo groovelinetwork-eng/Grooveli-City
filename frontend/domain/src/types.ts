@@ -709,8 +709,8 @@ export interface PresenceProjection {
   district: DistrictId;
   position: { x: number; z: number };
   status: 'exploring' | 'at-event' | 'in-building' | 'idle';
-  /** Always 'simulated' until a realtime backend contract is approved. */
-  source: 'simulated';
+  /** 'simulated' in mock mode; 'live' from the backend presence channel (/realtime/presence). */
+  source: 'simulated' | 'live';
 }
 
 export interface PrivacySettings {
@@ -779,7 +779,9 @@ export type CityIntent =
   | { type: 'openGame'; gameId: GameWebId }
   /** With ids: a game invitation notification link (/city?gameSession=…&invite=…), answered on the web. */
   | { type: 'openGameInvitations'; sessionId?: string; inviteId?: string | null }
-  | { type: 'openGameHistory' };
+  | { type: 'openGameHistory' }
+  /** Games Hub with the invite dialog open and this player searched for (a connection is preselected). */
+  | { type: 'invitePlayer'; profileId: string; name: string };
 
 /** Game ids the web Games Hub has pages for (same ids as the games API). */
 export type GameWebId = 'puzzle' | 'chess' | 'checkers' | 'ludo' | 'pool';

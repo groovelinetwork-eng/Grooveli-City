@@ -10,6 +10,7 @@ import { citySignInHref, parseLaunchParams, readBridge, resolveIdentity } from '
 import { CityQueryProvider, useCityIdentity, useCityWorldQuery, useGamesCatalogueQuery } from './query';
 import { buildingsForWorld, buildWorldData, pendingWorldData, worldDataFromSnapshot, type WorldData } from '../services/world-data';
 import { SimulatedPresenceAdapter } from '../services/presence';
+import { livePresenceText, useLivePresence } from './livePresence';
 import { createMarketsAdapter, marketsBoardModel } from '../services/markets';
 import { useMarketFeed } from '../services/useMarketFeed';
 import { QUALITY } from '../world/ambient';
@@ -17,6 +18,7 @@ import { DECOR_PLACED, districtAt, districtKiosk, interactablesFor, spawnPoint, 
 import { nearestInteractable } from '../world/movement';
 import { CAMERA, createCityView } from '../scene/camera';
 import type { InputState, PlayerState } from '../scene/Player';
+import { playerUsesModel } from '../scene/characters/flags';
 import { Directory } from '../ui/Directory';
 import { DistrictPill, IdentityChip, PinIcon, PresenceChip, RoundButton } from '../ui/Hud';
 import { TouchControls } from '../ui/TouchControls';
@@ -252,12 +254,13 @@ function CityExperience({
     [data.hqs, interactables],
   );
 
-  // Named presence is synthetic and therefore available only in mock mode.
+  // Mock mode: named presence is synthetic (SIM-tagged). API mode: live players from the backend presence channel.
   useEffect(() => {
     if (fallback || CITY_API_MODE) return;
     const adapter = new SimulatedPresenceAdapter(settings.reducedMotion ? 0.25 : 1);
     return adapter.subscribe(setPeople);
   }, [fallback, settings.reducedMotion]);
+  const presence = useLivePresence({ enabled: CITY_API_MODE, running: !fallback, signedIn: identity.source === 'session', player, inside: !!interior, onPeople: setPeople });
 
   // Open an ID-matched HQ or district panel for deep links.
   useEffect(() => {
@@ -483,6 +486,7 @@ function CityExperience({
           <Suspense fallback={<div className="loading" role="status">Loading Grooveli City…</div>}>
             <CityCanvas
               avatar={identity.avatar}
+              playerModel={playerUsesModel(identity.source)}
               quality={quality}
               night={night}
               labels={settings.labels}
@@ -530,7 +534,17 @@ function CityExperience({
         </div>
         {!interior ? <DistrictPill name={district ? getDistrict(district).name : 'Street'} event={!!district && eventDistricts.includes(district)} /> : null}
         <div className="hud-top-right">
-          {CITY_API_MODE ? <span className="hud-chip">Live presence unavailable</span> : <PresenceChip count={people.length} onClick={() => setOverlay({ kind: 'people' })} />}
+          {CITY_API_MODE ? (
+            presence === 'open' ? (
+              <PresenceChip count={people.length} live onClick={() => setOverlay({ kind: 'people' })} />
+            ) : (
+              <button type="button" className="hud-chip" onClick={() => setOverlay({ kind: 'people' })} data-testid="presence-status">
+                {livePresenceText(presence, people.length)}
+              </button>
+            )
+          ) : (
+            <PresenceChip count={people.length} onClick={() => setOverlay({ kind: 'people' })} />
+          )}
           <RoundButton label={`Notifications (${data.events.length} upcoming events)`} icon="bell" dot={data.events.length > 0} onClick={() => setOverlay({ kind: 'notifications' })} />
           <RoundButton label="Menu" icon="menu" onClick={() => setOverlay((o) => (o?.kind === 'menu' ? null : { kind: 'menu' }))} />
         </div>
@@ -639,7 +653,7 @@ function CityExperience({
         {overlay?.kind === 'game' ? (
           <GamePanel id={overlay.id} listing={gameListings.find((l) => l.id === overlay.id)} status={games.status} onClose={() => setOverlay(null)} onAllGames={() => openGame('games-hub')} />
         ) : null}
-        {overlay?.kind === 'people' ? <PeoplePanel people={people} onClose={() => setOverlay(null)} /> : null}
+        {overlay?.kind === 'people' ? <PeoplePanel people={people} presence={presence} signInHref={citySignInHref(cityConfig.webUrl, search)} onClose={() => setOverlay(null)} /> : null}
         {overlay?.kind === 'settings' ? (
           <SettingsPanel settings={settings} onChange={setSettings} onClose={() => setOverlay(null)} onDirectory={() => setFallback('Directory view (2D) selected.')} />
         ) : null}

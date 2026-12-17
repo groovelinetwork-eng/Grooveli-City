@@ -500,6 +500,40 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Opponent pieces this side has taken (chess pieces / draughts count). */
+.match-captured {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  min-height: 20px;
+  margin-top: 2px;
+  font-size: 0.8rem;
+  color: var(--g-text-muted, inherit);
+}
+.match-captured-group {
+  display: inline-flex;
+}
+.match-captured-piece {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+}
+.match-captured-group .match-captured-piece + .match-captured-piece {
+  margin-left: -7px;
+}
+.match-captured-piece svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.match-captured-count {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.match-captured-none {
+  opacity: 0.7;
+}
 .side-swatch {
   width: 32px;
   height: 32px;
@@ -1375,13 +1409,103 @@ button.ludo-token:focus-visible {
     border-radius: 8px;
   }
 }
+/* A moved token walks square by square (one step per LUDO_STEP_MS). */
+.ludo-token.is-stepping {
+  transition: left 0.15s linear, top 0.15s linear;
+  z-index: 4;
+}
+
+/* Winner fireworks: plays once over the board, then removes itself. */
+.ludo-fireworks {
+  --fw-winner: var(--lu-red);
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  container-type: inline-size;
+  overflow: hidden;
+  border-radius: inherit;
+  display: grid;
+  place-items: center;
+}
+.ludo-fireworks.is-green { --fw-winner: var(--lu-green); }
+.ludo-fireworks.is-yellow { --fw-winner: var(--lu-yellow); }
+.ludo-fireworks.is-blue { --fw-winner: var(--lu-blue); }
+.ludo-burst {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.ludo-burst-flash {
+  position: absolute;
+  left: -3cqw;
+  top: -3cqw;
+  width: 6cqw;
+  height: 6cqw;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, #ffe49a 45%, transparent 70%);
+  opacity: 0;
+  animation: ludo-flash 0.6s ease-out var(--delay, 0s) 1 both;
+}
+.ludo-spark {
+  position: absolute;
+  left: -0.9cqw;
+  top: -0.9cqw;
+  width: 1.8cqw;
+  height: 1.8cqw;
+  border-radius: 50%;
+  background: var(--fw-winner);
+  box-shadow: 0 0 1.4cqw var(--fw-winner);
+  opacity: 0;
+  animation: ludo-spark 1.25s cubic-bezier(0.15, 0.7, 0.3, 1) var(--delay, 0s) 1 both;
+}
+.ludo-spark.is-gold { background: #f5c542; box-shadow: 0 0 1.4cqw #f5c542; }
+.ludo-spark.is-white { background: #fff; box-shadow: 0 0 1.4cqw #fff; }
+@keyframes ludo-flash {
+  0% { opacity: 0; transform: scale(0.2); }
+  25% { opacity: 1; transform: scale(1.4); }
+  100% { opacity: 0; transform: scale(2.2); }
+}
+@keyframes ludo-spark {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), calc(var(--dy) + 4cqw)) scale(0.35); }
+}
+.ludo-winner-banner {
+  position: relative;
+  margin: 0;
+  padding: 0.7em 1.2em;
+  border-radius: 14px;
+  background: rgb(11 21 48 / 86%);
+  color: #fff;
+  font-size: clamp(1rem, 5cqw, 1.6rem);
+  text-align: center;
+  box-shadow: 0 10px 30px rgb(11 21 48 / 35%), inset 0 0 0 3px var(--fw-winner);
+  animation: ludo-banner 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) 0.1s 1 both;
+}
+.ludo-winner-banner strong { color: #ffe49a; }
+.ludo-winner-colour {
+  display: block;
+  font-size: 0.6em;
+  opacity: 0.85;
+  margin-top: 0.2em;
+}
+@keyframes ludo-banner {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: scale(1); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ludo-token {
     transition: none;
   }
   .ludo-token.is-movable::before,
-  .ludo-die.is-rolling svg {
+  .ludo-die.is-rolling svg,
+  .ludo-winner-banner {
     animation: none;
+  }
+  .ludo-burst {
+    display: none;
   }
 }
 @media (forced-colors: active) {
@@ -2551,6 +2675,9 @@ body:has(.arena) .site-footer a {
     align-items: center;
     flex: none;
     width: 100%;
+  }
+  .arena .match-board-col > .match-player .match-captured {
+    justify-content: center;
   }
   .arena .match-board-col > .match-player .match-clock {
     align-items: center;

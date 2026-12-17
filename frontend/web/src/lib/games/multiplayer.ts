@@ -18,6 +18,7 @@ import type {
   GameSession,
   PlayerOutcome,
 } from '@grooveli/frontend-domain/api';
+import { parseChessFen, parseDraughtsFen } from '@grooveli/frontend-domain/api';
 
 export type BoardGameId = 'chess' | 'checkers';
 export type Side = 'w' | 'b';
@@ -236,6 +237,58 @@ function rejectionText(e: ApiError, what: string): string {
 export const PROMOTION_LABEL: Record<ChessPromotion, string> = { q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' };
 export const PROMOTION_ORDER: readonly ChessPromotion[] = ['q', 'r', 'b', 'n'];
 export const CHESS_PIECE_NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' } as const;
+
+// ── Captured pieces (display only, read from the server's position) ───────
+const CHESS_START: Record<ChessPieceType, number> = { p: 8, n: 2, b: 2, r: 2, q: 1, k: 1 };
+const CHESS_CAPTURE_ORDER: readonly ChessPieceType[] = ['q', 'r', 'b', 'n', 'p'];
+const CHESS_VALUE: Record<ChessPieceType, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+/** Pieces each side starts International Draughts with (10 × 10 board). */
+export const DRAUGHTS_START = 20;
+type ChessPieceType = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
+
+export interface CapturedPieces {
+  /** Opponent pieces this side has taken, most valuable first (chess only). */
+  pieces: { type: ChessPieceType; count: number }[];
+  total: number;
+  /** Chess material taken, in the usual 1/3/3/5/9 points (0 for draughts). */
+  points: number;
+}
+
+/**
+ * Pieces of the other colour missing from the board, i.e. taken by `side`.
+ * Derived from the FEN and the standard starting set; a promoted piece
+ * (more knights, bishops, rooks or queens than the start) is counted as a
+ * pawn that is still on the board, not as a capture. Null for a FEN this
+ * page can't read.
+ */
+export function chessCapturedBy(fen: string, side: Side): CapturedPieces | null {
+  const squares = parseChessFen(fen);
+  if (!squares) return null;
+  const victim = otherSide(side);
+  const count: Record<ChessPieceType, number> = { p: 0, n: 0, b: 0, r: 0, q: 0, k: 0 };
+  for (const s of squares) if (s.piece?.colour === victim) count[s.piece.type] += 1;
+  const promoted = (['n', 'b', 'r', 'q'] as const).reduce((n, t) => n + Math.max(0, count[t] - CHESS_START[t]), 0);
+  const missing = (t: ChessPieceType) => (t === 'p' ? Math.max(0, CHESS_START.p - count.p - promoted) : Math.max(0, CHESS_START[t] - count[t]));
+  const pieces = CHESS_CAPTURE_ORDER.map((type) => ({ type, count: missing(type) })).filter((x) => x.count > 0);
+  return { pieces, total: pieces.reduce((n, x) => n + x.count, 0), points: pieces.reduce((n, x) => n + x.count * CHESS_VALUE[x.type], 0) };
+}
+
+/** Draughts pieces of the other colour no longer on the board (taken by `side`). */
+export function draughtsCapturedBy(fen: string, side: Side): CapturedPieces | null {
+  const parsed = parseDraughtsFen(fen);
+  if (!parsed) return null;
+  const victim = otherSide(side);
+  let left = 0;
+  for (const p of parsed.pieces.values()) if (p.colour === victim) left += 1;
+  return { pieces: [], total: Math.max(0, DRAUGHTS_START - left), points: 0 };
+}
+
+/** Captured pieces for a board session's side, or null without a readable position. */
+export function capturedBy(session: BoardSession, side: Side): CapturedPieces | null {
+  const fen = session.board?.fen;
+  if (!fen) return null;
+  return session.gameId === 'chess' ? chessCapturedBy(fen, side) : draughtsCapturedBy(fen, side);
+}
 
 /** Square of the king of `side` in a parsed position. */
 export function kingSquare(squares: { square: string; piece: { colour: Side; type: string } | null }[], side: Side): string | null {

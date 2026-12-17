@@ -175,7 +175,7 @@ export function Directory({
           )}
           <p className="small muted">
             Also available: <a href={webHref({ type: 'browseJobs' })}>all jobs</a> · <a href={`${cityConfig.webUrl}/city-directory`}>web city directory</a>.{' '}
-            {data.source === 'api' ? 'Live presence is not supported in this city yet.' : <>People in the city are <SimTag>simulated</SimTag>.</>}
+            {data.source === 'api' ? 'Other signed-in players are shown in the 3D city.' : <>People in the city are <SimTag>simulated</SimTag>.</>}
           </p>
         </main>
       </div>
